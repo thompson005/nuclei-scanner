@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}TECHNIEUM — Attack Surface Map{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6 animate-fade-in flex-wrap gap-4">
+    <div>
+        <h1 class="text-2xl font-bold">
+            <span class="gradient-text">Attack Surface</span>
+            <span class="text-white">Map</span>
+        </h1>
+        <p class="text-gray-500 text-sm mt-1">Kill-chain flow: discovery → services → tech → findings</p>
+    </div>
+    <div class="flex items-center gap-3 flex-wrap justify-end">
+        <span id="liveGraphBadge" class="hidden text-[10px] font-bold uppercase px-2 py-1 rounded-full animate-pulse" style="background: rgba(76,175,80,0.2); color: #4CAF50;">Live update</span>
+        <span id="graphMetaLabel" class="text-xs text-gray-600 font-mono max-w-[280px] truncate"></span>
+        <select id="scanSelect" class="input-dark px-4 py-2 rounded-xl text-sm" onchange="loadSurface()">
+            <option value="">Select a scan...</option>
+        </select>
+    </div>
+</div>
+
+<div id="severityRow" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6 animate-fade-in"></div>
+
+<div class="flex flex-col lg:flex-row gap-4 mb-4 animate-fade-in">
+    <input id="nodeSearch" type="search" placeholder="Filter items in columns…" class="input-dark flex-1 px-4 py-2 rounded-xl text-sm" oninput="applyFilters()" />
+    <select id="sevFilter" class="input-dark px-4 py-2 rounded-xl text-sm max-w-xs" onchange="applyFilters()">
+        <option value="">All severities (vulns)</option>
+        <option value="critical">Critical</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+        <option value="info">Info</option>
+    </select>
+</div>
+
+<div id="killChain" class="tech-card overflow-x-auto p-4 mb-6 animate-fade-in" style="animation-delay: 0.08s;">
+    <div id="killChainInner" class="flex gap-3 min-w-[900px] pb-2"></div>
+</div>
+
+<div class="grid lg:grid-cols-2 gap-6 animate-fade-in" style="animation-delay: 0.12s;">
+    <div class="tech-card p-5">
+        <h2 class="text-sm font-bold text-amber-400 mb-3 uppercase tracking-wide">Technology stack &amp; findings</h2>
+        <div id="techPanel" class="space-y-3 max-h-[480px] overflow-y-auto text-sm"></div>
+    </div>
+    <div id="detailPanel" class="tech-card p-5 hidden">
+        <h2 class="text-sm font-bold gradient-text mb-3">Selection</h2>
+        <div id="detailContent" class="text-sm text-gray-300 space-y-2 font-mono break-all"></div>
+    </div>
+</div>
+
+<div id="surfaceEmpty" class="tech-card p-12 text-center text-gray-500 text-sm hidden">
+    Select a scan to load the attack surface map.
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const sevColors = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3', unknown:'#888'};
+let surfaceData = null;
+let graphPollTimer = null;
+let currentScanId = null;
+
+async function loadScans() {
+    const res = await fetch('/api/scans');
+    const scans = await res.json();
+    const sel = document.getElementById('scanSelect');
+    sel.innerHTML = '<option value="">Select a scan...</option>';
+    scans.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `#${s.id} — ${s.target} (${s.total_findings != null ? s.total_findings : 0} findings)`;
+        sel.appendChild(opt);
+    });
+    const params = new URLSearchParams(window.location.search);
+    const pre = params.get('scan_id');
+    if (pre && sel.querySelector('option[value="' + pre + '"]')) {
+        sel.value = pre;
+        loadSurface();
+    }
+}
+
+function stopGraphPoll() {
+    if (graphPollTimer) {
+        clearInterval(graphPollTimer);
+        graphPollTimer = null;
+    }
+}
+
+function esc(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderSeverity(stats) {
+    const sev = (stats && stats.severity) || {};
+    const order = ['critical','high','medium','low','info','unknown'];
+    const row = document.getElementById('severityRow');
+    row.innerHTML = order.map(k => `
+        <div class="rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-center">
+            <div class="text-2xl font-bold" style="color:${sevColors[k]||'#888'}">${sev[k] || 0}</div>
+            <div class="text-[10px] uppercase text-gray-500 mt-1">${k}</div>
+        </div>
+    `).join('');
+}
+
+function phaseTitle(key) {
+    const m = {
+        target: 'Target',
+        discovery: 'Subdomains',
+        live_hosts: 'Live hosts',
+        ports: 'Ports',
+        services: 'Services',
+        technologies: 'Tech',
+        endpoints: 'Endpoints',
+        parameters: 'Params',
+        final_targets: 'Scan URLs',
+        vulnerabilities: 'Vulns',
+    };
+    return m[key] || key;
+}
+
+function renderKillChain(data) {
+    const inner = document.getElementById('killChainInner');
+    inner.innerHTML = '';
+    const order = (data.meta && data.meta.kill_chain_order) || [];
+    const phases = data.phases || {};
+    const q = (document.getElementById('nodeSearch').value || '').toLowerCase();
+    const sevF = (document.getElementById('sevFilter').value || '').toLowerCase();
+
+    order.forEach(key => {
+        const ph = phases[key];
+        if (!ph) return;
+        let items = ph.items || [];
+        if (key === 'vulnerabilities' && sevF) {
+            items = items.filter(v => (v.severity || '').toLowerCase() === sevF);
+        }
+        if (q) {
+            items = items.filter(it => JSON.stringify(it).toLowerCase().includes(q));
+        }
+        const col = document.createElement('div');
+        col.className = 'flex-shrink-0 w-[150px] sm:w-[170px] border border-white/10 rounded-xl bg-black/25 flex flex-col';
+        const more = ph.truncated ? `<span class="text-[9px] text-amber-500">+${ph.truncated} more</span>` : '';
+        col.innerHTML = `
+            <div class="px-2 py-2 border-b border-white/10 bg-white/5 rounded-t-xl">
+                <div class="text-[10px] font-bold text-gray-400 uppercase">${esc(phaseTitle(key))}</div>
+                <div class="text-xs text-white flex justify-between items-center mt-1">
+                    <span>${ph.total != null ? ph.total : items.length}</span>
+                    ${more}
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto max-h-[340px] p-1 space-y-1 kill-col-items"></div>
+        `;
+        const listEl = col.querySelector('.kill-col-items');
+        items.forEach(it => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/10 text-[10px] leading-tight transition';
+            let label = it.label || it.name || it.url || it.detail || it.id || 'item';
+            if (it.severity) {
+                btn.style.borderLeft = '3px solid ' + (sevColors[it.severity] || '#888');
+            }
+            btn.innerHTML = `<span class="text-gray-200">${esc(label.slice(0, 80))}</span>`;
+            btn.onclick = () => showDetail(it, key);
+            listEl.appendChild(btn);
+        });
+        inner.appendChild(col);
+    });
+}
+
+function renderTechPanel(panel) {
+    const el = document.getElementById('techPanel');
+    el.innerHTML = '';
+    if (!panel || !panel.length) {
+        el.innerHTML = '<p class="text-gray-500">No technology fingerprints yet.</p>';
+        return;
+    }
+    panel.forEach(block => {
+        const wrap = document.createElement('div');
+        wrap.className = 'border border-white/10 rounded-lg p-3 bg-black/20';
+        const head = document.createElement('div');
+        head.className = 'font-semibold text-teal-300 mb-2 flex justify-between';
+        head.innerHTML = `<span>${esc(block.technology)}</span><span class="text-gray-500 text-xs">${block.vulnerability_count || 0} vulns</span>`;
+        wrap.appendChild(head);
+        (block.vulnerabilities || []).forEach(v => {
+            const row = document.createElement('div');
+            row.className = 'text-xs py-1 border-t border-white/5 cursor-pointer hover:bg-white/5';
+            row.innerHTML = `<span style="color:${sevColors[v.severity]||'#888'}">${esc((v.severity||'').toUpperCase())}</span> — ${esc(v.name || '')}`;
+            row.onclick = () => showDetail(v, 'vulnerabilities');
+            wrap.appendChild(row);
+        });
+        el.appendChild(wrap);
+    });
+}
+
+function showDetail(obj, phaseKey) {
+    const panel = document.getElementById('detailPanel');
+    const content = document.getElementById('detailContent');
+    panel.classList.remove('hidden');
+    const lines = Object.entries(obj).map(([k,v]) => `<div><span class="text-gray-500">${esc(k)}</span><br/><span class="text-gray-200">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span></div>`);
+    content.innerHTML = `<div class="text-amber-400 text-xs mb-2">${esc(phaseKey)}</div>` + lines.join('');
+}
+
+function applyFilters() {
+    if (surfaceData) renderKillChain(surfaceData);
+}
+
+async function loadSurface(opts) {
+    opts = opts || {};
+    const scanId = document.getElementById('scanSelect').value;
+    const empty = document.getElementById('surfaceEmpty');
+    if (!scanId) {
+        stopGraphPoll();
+        document.getElementById('liveGraphBadge').classList.add('hidden');
+        document.getElementById('graphMetaLabel').textContent = '';
+        currentScanId = null;
+        surfaceData = null;
+        document.getElementById('killChainInner').innerHTML = '';
+        document.getElementById('severityRow').innerHTML = '';
+        document.getElementById('techPanel').innerHTML = '';
+        document.getElementById('detailPanel').classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+    }
+    currentScanId = scanId;
+    empty.classList.add('hidden');
+
+    const res = await fetch('/api/attack-graph/' + scanId);
+    if (!res.ok) {
+        stopGraphPoll();
+        empty.classList.remove('hidden');
+        empty.textContent = 'Scan not found.';
+        return;
+    }
+    surfaceData = await res.json();
+    const meta = surfaceData.meta || {};
+    document.getElementById('graphMetaLabel').textContent = meta.target
+        ? `${meta.target} · findings ${meta.finding_count || 0}`
+        : '';
+
+    stopGraphPoll();
+    const live = document.getElementById('liveGraphBadge');
+    if (meta.status === 'running') {
+        live.classList.remove('hidden');
+        graphPollTimer = setInterval(() => loadSurface({ silent: true }), 5000);
+    } else {
+        live.classList.add('hidden');
+    }
+
+    renderSeverity(surfaceData.stats || {});
+    renderKillChain(surfaceData);
+    renderTechPanel(surfaceData.technologies_panel || []);
+}
+
+loadScans();
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+test.fundsverifier.com
+api.test.fundsverifier.com
+tist.fundsverifier.com
+tist1.fundsverifier.com
+www.fundsverifier.com
+.fundsverifier.com
+api.fundsverifier.com
+fv.admin.fundsverifier.com
+autodiscover.fundsverifier.com

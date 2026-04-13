@@ -1,0 +1,1 @@
+cve,cve2010,cve2011,cve2012,cve2013,cve2014,cve2015,cve2016,cve2017,cve2018,cve2019,cve2020,cve2021,cve2022,exposure,misconfig,default-login,redirect,injection,sql,sqli,lfi,rce,ssrf,xxe,auth-bypass,debug,logs,backup,disclosure,http,network,security,generic,files,file,fuzz

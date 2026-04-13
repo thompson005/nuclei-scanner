@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% block title %}TECHNIEUM — Findings Viewer{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+{% endblock %}
+
+{% block content %}
+<!-- ═══ Header ═══ -->
+<div class="flex items-center justify-between mb-8 animate-fade-in">
+    <div>
+        <h1 class="text-2xl font-bold">
+            <span class="gradient-text">Findings</span>
+            <span class="text-white">Viewer</span>
+        </h1>
+        <p class="text-gray-500 text-sm mt-1">AI-validated vulnerability triage and export</p>
+    </div>
+    <div class="flex items-center gap-3">
+        <select id="scanSelect" class="input-dark px-4 py-2 rounded-xl text-sm" onchange="loadFindings()">
+            <option value="">Select a scan...</option>
+        </select>
+        <button onclick="exportCSV()" class="px-4 py-2 rounded-xl text-sm font-semibold border transition-all hover:bg-white/5" 
+                style="border-color: #333; color: #FFD700;">
+            ⬇ Export CSV
+        </button>
+        <button onclick="exportPDF()" class="btn-gradient px-4 py-2 rounded-xl text-sm font-bold">
+            📄 Generate PDF Report
+        </button>
+    </div>
+</div>
+
+<!-- ═══ Severity Summary Cards ═══ -->
+<div class="grid grid-cols-5 gap-4 mb-8 animate-fade-in" style="animation-delay: 0.1s;">
+    <div class="tech-card p-4 text-center" id="card-critical">
+        <div class="text-3xl font-bold" style="color: #DC143C;" id="count-critical">0</div>
+        <div class="text-xs text-gray-500 mt-1">CRITICAL</div>
+    </div>
+    <div class="tech-card p-4 text-center" id="card-high">
+        <div class="text-3xl font-bold" style="color: #FF8C00;" id="count-high">0</div>
+        <div class="text-xs text-gray-500 mt-1">HIGH</div>
+    </div>
+    <div class="tech-card p-4 text-center" id="card-medium">
+        <div class="text-3xl font-bold" style="color: #FFD700;" id="count-medium">0</div>
+        <div class="text-xs text-gray-500 mt-1">MEDIUM</div>
+    </div>
+    <div class="tech-card p-4 text-center" id="card-low">
+        <div class="text-3xl font-bold" style="color: #4CAF50;" id="count-low">0</div>
+        <div class="text-xs text-gray-500 mt-1">LOW</div>
+    </div>
+    <div class="tech-card p-4 text-center" id="card-info">
+        <div class="text-3xl font-bold" style="color: #2196F3;" id="count-info">0</div>
+        <div class="text-xs text-gray-500 mt-1">INFO</div>
+    </div>
+</div>
+
+<!-- ═══ Filter Bar ═══ -->
+<div class="flex items-center gap-3 mb-4 animate-fade-in" style="animation-delay: 0.15s;">
+    <span class="text-xs text-gray-500 font-semibold uppercase">Filter:</span>
+    <button class="filter-btn active" data-filter="all" onclick="filterFindings('all', this)">All</button>
+    <button class="filter-btn" data-filter="critical" onclick="filterFindings('critical', this)" style="--accent: #DC143C;">Critical</button>
+    <button class="filter-btn" data-filter="high" onclick="filterFindings('high', this)" style="--accent: #FF8C00;">High</button>
+    <button class="filter-btn" data-filter="medium" onclick="filterFindings('medium', this)" style="--accent: #FFD700;">Medium</button>
+    <button class="filter-btn" data-filter="low" onclick="filterFindings('low', this)" style="--accent: #4CAF50;">Low</button>
+    <div class="ml-auto">
+        <input type="text" id="searchFindings" placeholder="Search findings..." 
+               class="input-dark px-4 py-2 rounded-xl text-sm w-64" oninput="searchFilter()">
+    </div>
+</div>
+
+<!-- ═══ Triage Table ═══ -->
+<div class="tech-card overflow-hidden animate-fade-in" style="animation-delay: 0.2s;">
+    <table class="w-full">
+        <thead>
+            <tr style="background: #1a1a1a;">
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">Severity</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">Name</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">Host</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">AI Status</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">Confidence</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold uppercase" style="color: #FFD700;">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="findingsBody">
+            <tr>
+                <td colspan="6" class="text-center text-gray-600 py-12 text-sm">Select a scan to view findings.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- ═══ Evidence Drawer ═══ -->
+<div id="evidenceDrawer" class="fixed right-0 top-0 h-full w-[500px] z-50 transform translate-x-full transition-transform duration-300"
+     style="background: #121212; border-left: 1px solid #333;">
+    <div class="p-6 h-full overflow-y-auto">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-lg font-bold gradient-text">Finding Details</h3>
+            <button onclick="closeDrawer()" class="text-gray-500 hover:text-white text-xl">&times;</button>
+        </div>
+        <div id="drawerContent">
+            <!-- Populated dynamically -->
+        </div>
+    </div>
+</div>
+<div id="drawerOverlay" class="fixed inset-0 bg-black/50 z-40 hidden" onclick="closeDrawer()"></div>
+
+<style>
+.filter-btn {
+    padding: 6px 16px; border-radius: 9999px; font-size: 12px; font-weight: 600;
+    border: 1px solid #333; color: #888; background: transparent;
+    cursor: pointer; transition: all 0.2s;
+}
+.filter-btn:hover { border-color: #555; color: #ccc; }
+.filter-btn.active { background: rgba(255,140,0,0.15); border-color: #FF8C00; color: #FF8C00; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allFindings = [];
+let currentFilter = 'all';
+
+// Remove button: capture phase so row onclick never runs (fixes drawer opening + flaky `event`).
+document.getElementById('findingsBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-remove-vuln]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const vulnId = btn.getAttribute('data-remove-vuln');
+    if (vulnId == null || vulnId === '') return;
+    await removeFindingById(vulnId);
+}, true);
+
+// Load scan list (supports /findings?scan_id=123 from Scan center)
+async function loadScans() {
+    const res = await fetch('/api/scans');
+    const scans = await res.json();
+    const sel = document.getElementById('scanSelect');
+    sel.innerHTML = '<option value="">Select a scan...</option>';
+    scans.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `#${s.id} — ${s.target} (${s.status})`;
+        sel.appendChild(opt);
+    });
+    const params = new URLSearchParams(window.location.search);
+    const pre = params.get('scan_id');
+    if (pre && sel.querySelector('option[value="' + pre + '"]')) {
+        sel.value = pre;
+        loadFindings();
+    }
+}
+
+// Load findings for selected scan
+async function loadFindings() {
+    const scanId = document.getElementById('scanSelect').value;
+    if (!scanId) return;
+    
+    const res = await fetch(`/api/vulnerabilities/${scanId}`);
+    allFindings = await res.json();
+    updateCounts();
+    renderTable();
+}
+
+function updateCounts() {
+    const counts = {critical:0, high:0, medium:0, low:0, info:0};
+    allFindings.forEach(f => {
+        const sev = (f.severity || 'info').toLowerCase();
+        if (counts[sev] !== undefined) counts[sev]++;
+        else counts.info++;
+    });
+    Object.entries(counts).forEach(([k,v]) => {
+        document.getElementById(`count-${k}`).textContent = v;
+    });
+}
+
+function renderTable() {
+    const body = document.getElementById('findingsBody');
+    const search = (document.getElementById('searchFindings').value || '').toLowerCase();
+    
+    let filtered = allFindings;
+    if (currentFilter !== 'all') {
+        filtered = filtered.filter(f => (f.severity || '').toLowerCase() === currentFilter);
+    }
+    if (search) {
+        filtered = filtered.filter(f => 
+            JSON.stringify(f).toLowerCase().includes(search)
+        );
+    }
+    
+    if (!filtered.length) {
+        body.innerHTML = '<tr><td colspan="6" class="text-center text-gray-600 py-8 text-sm">No findings match the current filter.</td></tr>';
+        return;
+    }
+    
+    const sevColors = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3'};
+    
+    body.innerHTML = filtered.map((f) => `
+        <tr class="border-b border-gray-800/50 hover:bg-white/[0.02] cursor-pointer transition-colors finding-row"
+            data-severity="${(f.severity||'info').toLowerCase()}"
+            data-vuln-id="${f.id}"
+            onclick="openDrawer(${f.id})">
+            <td class="px-4 py-3">
+                <span class="text-xs font-bold px-2 py-1 rounded-full" 
+                      style="background: ${sevColors[(f.severity||'info').toLowerCase()]+'15'}; color: ${sevColors[(f.severity||'info').toLowerCase()]}">
+                    ${(f.severity || 'INFO').toUpperCase()}
+                </span>
+            </td>
+            <td class="px-4 py-3 text-sm text-white max-w-[300px] truncate">${f.name || f.template_id || 'Unknown'}</td>
+            <td class="px-4 py-3 text-sm text-gray-400 max-w-[200px] truncate">${f.host || f.url || ''}</td>
+            <td class="px-4 py-3">
+                <span class="text-xs ${(f.ai_validated === 1 || f.ai_validated === true) ? 'text-green-400' : 'text-gray-600'}">${(f.ai_validated === 1 || f.ai_validated === true) ? '✔ Validated' : '— Pending'}</span>
+            </td>
+            <td class="px-4 py-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-16 h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                        <div class="h-full rounded-full" style="width: ${(f.ai_confidence||0)*100}%; background: ${sevColors[(f.severity||'info').toLowerCase()]}"></div>
+                    </div>
+                    <span class="text-xs text-gray-500">${Math.round((f.ai_confidence||0)*100)}%</span>
+                </div>
+            </td>
+            <td class="px-4 py-3">
+                <button type="button" data-remove-vuln="${f.id}"
+                        class="text-xs text-red-500 hover:text-red-400 font-semibold px-2 py-1 rounded border border-red-900/50 hover:border-red-500 transition-all">✕ Remove</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function filterFindings(filter, btn) {
+    currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTable();
+}
+
+function searchFilter() { renderTable(); }
+
+async function removeFindingById(vulnId) {
+    const scanId = document.getElementById('scanSelect').value;
+    const vid = Number(vulnId);
+    try {
+        const res = await fetch(`/api/vulnerability/${vid}?scan_id=${encodeURIComponent(scanId)}`, { method: 'DELETE' });
+        let data = {};
+        const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+            data = await res.json().catch(() => ({}));
+        }
+        if (!res.ok) {
+            showToast(data.error || 'Could not remove finding', true);
+            return;
+        }
+        allFindings = allFindings.filter(x => Number(x.id) !== vid);
+        updateCounts();
+        renderTable();
+        closeDrawer();
+        showToast('Finding removed', false);
+    } catch (e) {
+        showToast('Network error removing finding', true);
+    }
+}
+
+function openDrawer(vulnId) {
+    const n = Number(vulnId);
+    const f = allFindings.find(x => Number(x.id) === n);
+    if (!f) return;
+    const sevColors = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3'};
+    const sev = (f.severity||'info').toLowerCase();
+    
+    document.getElementById('drawerContent').innerHTML = `
+        <div class="mb-6">
+            <span class="text-xs font-bold px-3 py-1 rounded-full" 
+                  style="background: ${sevColors[sev]+'20'}; color: ${sevColors[sev]}">
+                ${(f.severity||'INFO').toUpperCase()}
+            </span>
+        </div>
+        <h4 class="text-white font-bold text-lg mb-4">${f.name || f.template_id || 'Unknown'}</h4>
+        <div class="space-y-4">
+            <div><span class="text-xs text-gray-500 block mb-1">Template ID</span><span class="text-sm text-gray-300 font-mono">${f.template_id || 'N/A'}</span></div>
+            <div><span class="text-xs text-gray-500 block mb-1">Host</span><span class="text-sm text-gray-300 font-mono break-all">${f.host || 'N/A'}</span></div>
+            <div><span class="text-xs text-gray-500 block mb-1">Matched At</span><span class="text-sm text-gray-300 font-mono break-all">${f.matched_at || f.url || 'N/A'}</span></div>
+            <div><span class="text-xs text-gray-500 block mb-1">Description</span><p class="text-sm text-gray-400">${f.description || 'No description available.'}</p></div>
+            <hr style="border-color: #333;">
+            <div>
+                <span class="text-xs text-gray-500 block mb-2">🤖 AI Validation</span>
+                <div class="p-4 rounded-xl" style="background: #1a1a1a;">
+                    <div class="flex items-center gap-3 mb-2">
+                        <span class="text-sm ${(f.ai_validated === 1 || f.ai_validated === true) ? 'text-green-400' : 'text-yellow-400'}">${(f.ai_validated === 1 || f.ai_validated === true) ? '✔ True Positive' : '⚠ Unvalidated'}</span>
+                        <span class="text-xs text-gray-500">Confidence: ${Math.round((f.ai_confidence||0)*100)}%</span>
+                    </div>
+                    <p class="text-xs text-gray-400">${f.reason || f.ai_reason || 'AI reasoning not available for this finding.'}</p>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('evidenceDrawer').classList.remove('translate-x-full');
+    document.getElementById('drawerOverlay').classList.remove('hidden');
+}
+
+function closeDrawer() {
+    document.getElementById('evidenceDrawer').classList.add('translate-x-full');
+    document.getElementById('drawerOverlay').classList.add('hidden');
+}
+
+function exportCSV() {
+    const scanId = document.getElementById('scanSelect').value;
+    if (!scanId) { showToast('Select a scan first', true); return; }
+    window.open(`/api/export/csv/${scanId}`);
+}
+
+async function exportPDF() {
+    const scanId = document.getElementById('scanSelect').value;
+    if (!scanId) { showToast('Select a scan first', true); return; }
+
+    const btn = document.querySelector('[onclick="exportPDF()"]');
+    if (btn) { btn.textContent = '⏳ Generating…'; btn.disabled = true; }
+
+    try {
+        const res = await fetch(`/api/export/pdf/${scanId}`);
+        const ctype = (res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+
+        if (ctype === 'application/pdf') {
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `technieum_scan_${scanId}_report.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('PDF downloaded', false);
+        } else if (ctype === 'text/html') {
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `technieum_scan_${scanId}_report.html`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Saved as HTML (install fpdf2: pip install fpdf2 for real PDF on Windows)', true);
+        } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.error || `Export failed (${res.status})`, true);
+        }
+    } catch (e) {
+        showToast('Download failed: ' + (e.message || 'network'), true);
+    } finally {
+        if (btn) { btn.innerHTML = '&#128196; Generate PDF Report'; btn.disabled = false; }
+    }
+}
+
+function showToast(msg, isError) {
+    const existing = document.getElementById('_toast');
+    if (existing) existing.remove();
+    const t = document.createElement('div');
+    t.id = '_toast';
+    t.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 24px;border-radius:12px;font-size:13px;font-weight:600;background:${isError ? '#DC143C' : 'linear-gradient(135deg,#FFD700,#FF8C00)'};color:${isError ? '#fff' : '#000'};`;
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+}
+
+loadScans();
+</script>
+{% endblock %}

@@ -1,0 +1,407 @@
+{% extends "base.html" %}
+{% block title %}TECHNIEUM — Dashboard{% endblock %}
+
+{% block head %}
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<!-- ═══ Dashboard Header (brand logo centered with title) ═══ -->
+<div class="mb-10 animate-fade-in flex flex-col items-center text-center gap-5">
+    <img src="{{ url_for('static', filename='img/image001-2-removebg-preview.png') }}"
+         alt="Technieum"
+         class="h-20 sm:h-24 md:h-28 w-auto max-w-[min(100%,280px)] object-contain object-center drop-shadow-lg"
+         width="280"
+         height="112"
+         onerror="this.style.display='none'">
+    <div>
+        <h1 class="text-3xl font-extrabold tracking-tight mb-2">
+            <span class="gradient-text">Recon</span>
+            <span class="text-white"> Dashboard</span>
+        </h1>
+        <p class="text-gray-500 text-sm max-w-xl mx-auto">Aggregated vulnerability findings, scan history, and severity analysis.</p>
+    </div>
+</div>
+
+<!-- ═══ Running scan — quick link back to live logs ═══ -->
+<div id="runningScanBanner" class="hidden mb-6 tech-card p-4 border border-orange-900/40 animate-fade-in" style="background: rgba(255,140,0,0.08);">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-orange-200">
+            <span class="font-bold text-orange-400">Scan in progress</span>
+            <span class="text-gray-400 mx-2">—</span>
+            <span id="runningScanBannerText" class="font-mono text-xs text-gray-300"></span>
+        </p>
+        <a id="runningScanBannerLink" href="/" class="text-xs font-bold px-4 py-2 rounded-xl shrink-0 transition-colors hover:bg-orange-500/20" style="color: #FF8C00; border: 1px solid rgba(255,140,0,0.35);">
+            Open Scan page · live logs
+        </a>
+    </div>
+</div>
+
+<!-- ═══ Stat Cards ═══ -->
+<div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-10">
+    <!-- Total Scans -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.05s;">
+        <div class="stat-value text-white" id="statTotalScans">-</div>
+        <div class="stat-label">Total Scans</div>
+    </div>
+    <!-- Total Findings -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.1s;">
+        <div class="stat-value gradient-text" id="statTotalVulns">-</div>
+        <div class="stat-label">Total Findings</div>
+    </div>
+    <!-- Critical -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.15s;">
+        <div class="stat-value" style="color: #DC143C;" id="statCritical">-</div>
+        <div class="stat-label">Critical</div>
+    </div>
+    <!-- High -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.2s;">
+        <div class="stat-value" style="color: #FF8C00;" id="statHigh">-</div>
+        <div class="stat-label">High</div>
+    </div>
+    <!-- Medium -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.25s;">
+        <div class="stat-value" style="color: #FFD700;" id="statMedium">-</div>
+        <div class="stat-label">Medium</div>
+    </div>
+    <!-- Low -->
+    <div class="stat-card animate-fade-in" style="animation-delay: 0.3s;">
+        <div class="stat-value" style="color: #4CAF50;" id="statLow">-</div>
+        <div class="stat-label">Low</div>
+    </div>
+</div>
+
+<!-- ═══ Charts Row ═══ -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
+    <!-- Severity Doughnut -->
+    <div class="tech-card p-6 animate-fade-in" style="animation-delay: 0.35s;">
+        <h3 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4">Severity Distribution</h3>
+        <div class="flex items-center justify-center" style="height: 280px;">
+            <canvas id="severityChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Scan History Bar -->
+    <div class="tech-card p-6 lg:col-span-2 animate-fade-in" style="animation-delay: 0.4s;">
+        <h3 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4">Scan History</h3>
+        <div style="height: 280px;">
+            <canvas id="scanHistoryChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ Recent Scans Table ═══ -->
+<div class="tech-card overflow-hidden mb-10 animate-fade-in" style="animation-delay: 0.45s;">
+    <div class="p-5 border-b" style="border-color: #222;">
+        <h3 class="text-sm font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            Scan History
+        </h3>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full table-dark-custom">
+            <thead>
+                <tr>
+                    <th class="px-5 py-3 text-left">ID</th>
+                    <th class="px-5 py-3 text-left">Target</th>
+                    <th class="px-5 py-3 text-left">Status</th>
+                    <th class="px-5 py-3 text-left">Phase</th>
+                    <th class="px-5 py-3 text-left">Findings</th>
+                    <th class="px-5 py-3 text-left">Started</th>
+                    <th class="px-5 py-3 text-left">Completed</th>
+                </tr>
+            </thead>
+            <tbody id="scansTableBody">
+                <tr>
+                    <td colspan="7" class="px-5 py-8 text-center text-gray-600 text-sm">Loading scan data...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ═══ Vulnerabilities Table ═══ -->
+<div class="tech-card overflow-hidden animate-fade-in" style="animation-delay: 0.5s;">
+    <div class="p-5 border-b flex items-center justify-between" style="border-color: #222;">
+        <h3 class="text-sm font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+            </svg>
+            Vulnerability Findings
+        </h3>
+        <div class="flex gap-2">
+            <button onclick="filterVulns('all')" class="text-xs px-3 py-1 rounded-full border font-semibold transition-all hover:border-gray-500" style="border-color: #333; color: #999;" id="filterAll">All</button>
+            <button onclick="filterVulns('critical')" class="text-xs px-3 py-1 rounded-full border font-semibold transition-all hover:border-red-500" style="border-color: #333; color: #DC143C;" id="filterCritical">Critical</button>
+            <button onclick="filterVulns('high')" class="text-xs px-3 py-1 rounded-full border font-semibold transition-all hover:border-orange-500" style="border-color: #333; color: #FF8C00;" id="filterHigh">High</button>
+            <button onclick="filterVulns('medium')" class="text-xs px-3 py-1 rounded-full border font-semibold transition-all hover:border-yellow-500" style="border-color: #333; color: #FFD700;" id="filterMedium">Medium</button>
+            <button onclick="filterVulns('low')" class="text-xs px-3 py-1 rounded-full border font-semibold transition-all hover:border-green-500" style="border-color: #333; color: #4CAF50;" id="filterLow">Low</button>
+        </div>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full table-dark-custom">
+            <thead>
+                <tr>
+                    <th class="px-5 py-3 text-left">Severity</th>
+                    <th class="px-5 py-3 text-left">Name</th>
+                    <th class="px-5 py-3 text-left">Template ID</th>
+                    <th class="px-5 py-3 text-left">Host</th>
+                    <th class="px-5 py-3 text-left">URL</th>
+                    <th class="px-5 py-3 text-left">AI Validated</th>
+                    <th class="px-5 py-3 text-left">Confidence</th>
+                </tr>
+            </thead>
+            <tbody id="vulnsTableBody">
+                <tr>
+                    <td colspan="7" class="px-5 py-8 text-center text-gray-600 text-sm">Loading vulnerability data...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    // ── Severity Colors ──
+    const sevColors = {
+        critical: '#DC143C',
+        high: '#FF8C00',
+        medium: '#FFD700',
+        low: '#4CAF50',
+        info: '#00d4ff',
+        unknown: '#666',
+    };
+
+    let allVulns = [];
+    let severityChart = null;
+    let historyChart = null;
+
+    // ── Load Dashboard Data ──
+    async function loadDashboard() {
+        try {
+            const [statsRes, vulnsRes, scansRes] = await Promise.all([
+                fetch('/api/dashboard/stats'),
+                fetch('/api/vulnerabilities'),
+                fetch('/api/scans'),
+            ]);
+            const stats = await statsRes.json();
+            allVulns = await vulnsRes.json();
+            const scans = await scansRes.json();
+
+            const running = (scans || []).filter(function (x) { return x.status === 'running'; })
+                .sort(function (a, b) { return b.id - a.id; });
+            const banner = document.getElementById('runningScanBanner');
+            const bannerText = document.getElementById('runningScanBannerText');
+            const bannerLink = document.getElementById('runningScanBannerLink');
+            if (running.length && banner && bannerText && bannerLink) {
+                const r = running[0];
+                bannerText.textContent = '#' + r.id + ' · ' + (r.target || '') + ' · phase ' + (r.phase || '—');
+                bannerLink.href = '/?scan_id=' + encodeURIComponent(r.id);
+                banner.classList.remove('hidden');
+            } else if (banner) {
+                banner.classList.add('hidden');
+            }
+
+            // Update stat cards
+            document.getElementById('statTotalScans').textContent = stats.total_scans;
+            document.getElementById('statTotalVulns').textContent = stats.total_vulns;
+            document.getElementById('statCritical').textContent = stats.severity.critical || 0;
+            document.getElementById('statHigh').textContent = stats.severity.high || 0;
+            document.getElementById('statMedium').textContent = stats.severity.medium || 0;
+            document.getElementById('statLow').textContent = stats.severity.low || 0;
+
+            // Render charts
+            renderSeverityChart(stats.severity);
+            renderHistoryChart(stats.recent_scans);
+
+            // Render tables
+            renderScansTable(stats.recent_scans);
+            renderVulnsTable(allVulns);
+        } catch (e) {
+            console.error('Dashboard load error:', e);
+        }
+    }
+
+    // ── Severity Doughnut Chart ──
+    function renderSeverityChart(severity) {
+        const ctx = document.getElementById('severityChart').getContext('2d');
+        const labels = Object.keys(severity).filter(k => severity[k] > 0);
+        const data = labels.map(k => severity[k]);
+        const colors = labels.map(k => sevColors[k] || '#666');
+
+        if (severityChart) severityChart.destroy();
+
+        if (data.length === 0) {
+            // Empty state
+            labels.push('No Data');
+            data.push(1);
+            colors.push('#333');
+        }
+
+        severityChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+                datasets: [{
+                    data,
+                    backgroundColor: colors,
+                    borderColor: '#0a0a0a',
+                    borderWidth: 3,
+                    hoverBorderColor: '#1a1a1a',
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '65%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: '#999',
+                            font: { family: 'Inter', size: 11, weight: '500' },
+                            padding: 16,
+                            usePointStyle: true,
+                            pointStyleWidth: 8,
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    // ── Scan History Bar Chart ──
+    function renderHistoryChart(scans) {
+        const ctx = document.getElementById('scanHistoryChart').getContext('2d');
+        const labels = scans.map(s => s.target).reverse();
+        const data = scans.map(s => s.total_findings || 0).reverse();
+
+        if (historyChart) historyChart.destroy();
+
+        historyChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [{
+                    label: 'Findings',
+                    data,
+                    backgroundColor: (ctx) => {
+                        const gradient = ctx.chart.ctx.createLinearGradient(0, 0, 0, 280);
+                        gradient.addColorStop(0, 'rgba(255, 140, 0, 0.8)');
+                        gradient.addColorStop(1, 'rgba(220, 20, 60, 0.3)');
+                        return gradient;
+                    },
+                    borderColor: '#FF8C00',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    barPercentage: 0.6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        ticks: { color: '#666', font: { family: 'JetBrains Mono', size: 10 } },
+                        grid: { display: false },
+                        border: { color: '#222' },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: '#666', font: { family: 'JetBrains Mono', size: 10 } },
+                        grid: { color: '#1a1a1a' },
+                        border: { color: '#222' },
+                    },
+                },
+                plugins: {
+                    legend: { display: false },
+                },
+            },
+        });
+    }
+
+    // ── Scans Table ──
+    function renderScansTable(scans) {
+        const tbody = document.getElementById('scansTableBody');
+        if (!scans.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-gray-600 text-sm">No scans recorded yet.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = scans.map(s => {
+            const statusClass = s.status === 'completed' ? 'text-green-400' : s.status === 'running' ? 'text-orange-400' : 'text-red-400';
+            return `
+                <tr>
+                    <td class="px-5 py-3 font-mono text-gray-400 text-xs">#${s.id}</td>
+                    <td class="px-5 py-3 font-semibold text-white text-sm">${s.target}</td>
+                    <td class="px-5 py-3"><span class="${statusClass} text-xs font-bold uppercase">${s.status}</span></td>
+                    <td class="px-5 py-3 text-xs text-gray-500 font-mono">${s.phase || '-'}</td>
+                    <td class="px-5 py-3 text-sm font-bold gradient-text">${s.total_findings || 0}</td>
+                    <td class="px-5 py-3 text-xs text-gray-500">${s.started_at || '-'}</td>
+                    <td class="px-5 py-3 text-xs text-gray-500">${s.completed_at || '-'}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // ── Vulnerabilities Table ──
+    function renderVulnsTable(vulns) {
+        const tbody = document.getElementById('vulnsTableBody');
+        if (!vulns.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-gray-600 text-sm">No vulnerabilities found yet. Run a scan to populate.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = vulns.map(v => {
+            const sev = (v.severity || 'unknown').toLowerCase();
+            const badgeClass = `badge-${sev === 'unknown' ? 'info' : sev}`;
+            const confidence = v.ai_confidence ? (v.ai_confidence * 100).toFixed(0) + '%' : '-';
+            const validated = v.ai_validated ? '✔ Yes' : '✘ No';
+            const validatedColor = v.ai_validated ? 'text-green-400' : 'text-gray-600';
+
+            return `
+                <tr class="vuln-row" data-severity="${sev}">
+                    <td class="px-5 py-3">
+                        <span class="${badgeClass} text-xs font-bold uppercase px-3 py-1 rounded-full">${sev}</span>
+                    </td>
+                    <td class="px-5 py-3 text-sm text-white font-medium">${v.name || 'Unknown'}</td>
+                    <td class="px-5 py-3 text-xs font-mono text-gray-400">${v.template_id || '-'}</td>
+                    <td class="px-5 py-3 text-xs text-gray-400">${v.host || '-'}</td>
+                    <td class="px-5 py-3 text-xs text-gray-500 max-w-xs truncate">${v.url || v.matched_at || '-'}</td>
+                    <td class="px-5 py-3 text-xs font-semibold ${validatedColor}">${validated}</td>
+                    <td class="px-5 py-3 text-xs font-mono text-gray-400">${confidence}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // ── Filter Vulnerabilities ──
+    window.filterVulns = function(severity) {
+        if (severity === 'all') {
+            renderVulnsTable(allVulns);
+        } else {
+            const filtered = allVulns.filter(v => (v.severity || '').toLowerCase() === severity);
+            renderVulnsTable(filtered);
+        }
+
+        // Update filter button styles
+        ['All', 'Critical', 'High', 'Medium', 'Low'].forEach(s => {
+            const btn = document.getElementById('filter' + s);
+            if (btn) {
+                btn.style.borderColor = (s.toLowerCase() === severity || severity === 'all' && s === 'All') ? (sevColors[s.toLowerCase()] || '#666') : '#333';
+            }
+        });
+    };
+
+    // ── Init ──
+    loadDashboard();
+
+    // Auto-refresh every 15s
+    setInterval(loadDashboard, 15000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,1 @@
+api,node,cve,exposure,misconfig,default-login,auth-bypass,injection,sqli,rce,redirect,lfi,ssrf,cve2020,cve2021,cve2022,cve2019,cve2018,cve2017,cve2016,cve2015,cve2014,cve2013,cve2012,cve2011,cve2010,debug,logs,fileupload,backup,files,http

@@ -1,0 +1,149 @@
+[
+  {
+    "target": "https://hackerone.com",
+    "http_status": 302,
+    "request_config": {
+      "headers": {
+        "User-Agent": "WhatWeb/0.6.3"
+      }
+    },
+    "plugins": {
+      "Cookies": {
+        "string": [
+          "__Host-session",
+          "h1_device_id"
+        ]
+      },
+      "Country": {
+        "string": [
+          "UNITED STATES"
+        ],
+        "module": [
+          "US"
+        ]
+      },
+      "HTTPServer": {
+        "string": [
+          "cloudflare"
+        ]
+      },
+      "HttpOnly": {
+        "string": [
+          "__Host-session",
+          "h1_device_id"
+        ]
+      },
+      "IP": {
+        "string": [
+          "104.18.36.214"
+        ]
+      },
+      "RedirectLocation": {
+        "string": [
+          "https://www.hackerone.com/"
+        ]
+      },
+      "Strict-Transport-Security": {
+        "string": [
+          "max-age=31536000; includeSubDomains; preload"
+        ]
+      },
+      "UncommonHeaders": {
+        "string": [
+          "cf-ray,x-content-type-options,x-permitted-cross-domain-policies,referrer-policy,user-authenticated,x-request-id,cross-origin-opener-policy,x-download-options,expect-ct,content-security-policy,cf-cache-status"
+        ]
+      },
+      "X-Frame-Options": {
+        "string": [
+          "DENY"
+        ]
+      },
+      "X-XSS-Protection": {
+        "string": [
+          "1; mode=block"
+        ]
+      }
+    }
+  },
+  {
+    "target": "https://www.hackerone.com/",
+    "http_status": 200,
+    "request_config": {
+      "headers": {
+        "User-Agent": "WhatWeb/0.6.3"
+      }
+    },
+    "plugins": {
+      "Content-Language": {
+        "string": [
+          "en"
+        ]
+      },
+      "Country": {
+        "string": [
+          "UNITED STATES"
+        ],
+        "module": [
+          "US"
+        ]
+      },
+      "Drupal": {},
+      "Frame": {},
+      "Google-Analytics": {
+        "version": [
+          "Universal"
+        ]
+      },
+      "HTML5": {},
+      "HTTPServer": {
+        "string": [
+          "cloudflare"
+        ]
+      },
+      "IP": {
+        "string": [
+          "104.18.36.214"
+        ]
+      },
+      "JQuery": {},
+      "Open-Graph-Protocol": {},
+      "PoweredBy": {
+        "string": [
+          "innovation,"
+        ]
+      },
+      "Script": {
+        "string": [
+          "application/json",
+          "application/ld+json",
+          "en&amp;theme=hackerone&amp;include=eJxVjFsOgzAMBC_EQ5yo2gbjuDgxciwEty-f4WelmZGWzVjpE-CZnxn4zRN-uN6yDBlpJ7dKM6t9oWNLLke0LuSlwHcK69yByBtSmN-jneSKu6tBLaRYFWh_dEJlRYjVP93fQhI"
+        ]
+      },
+      "Strict-Transport-Security": {
+        "string": [
+          "max-age=31536000; includeSubDomains; preload"
+        ]
+      },
+      "Title": {
+        "string": [
+          "HackerOne | Global leader in offensive security | Security for AI | Crowdsourced Security"
+        ]
+      },
+      "UncommonHeaders": {
+        "string": [
+          "cf-ray,content-security-policy,cross-origin-opener-policy,x-content-type-options,x-drupal-cache,x-drupal-dynamic-cache,x-pantheon-styx-hostname,x-styx-req-id,x-served-by,x-cache-hits,x-timer,cf-cache-status"
+        ]
+      },
+      "Via-Proxy": {
+        "string": [
+          "1.1 varnish, 1.1 varnish"
+        ]
+      },
+      "X-Frame-Options": {
+        "string": [
+          "SAMEORIGIN"
+        ]
+      }
+    }
+  }
+]

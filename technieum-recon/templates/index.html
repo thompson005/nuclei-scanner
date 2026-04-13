@@ -1,0 +1,880 @@
+{% extends "base.html" %}
+{% block title %}TECHNIEUM — Launch Scan{% endblock %}
+
+{% block content %}
+<!-- ═══ Hero Section ═══ -->
+<div class="text-center mb-10 animate-fade-in">
+    <h1 class="text-4xl font-extrabold tracking-tight mb-3">
+        <span class="gradient-text">Modern Security</span>
+        <span class="text-white"> Reconnaissance</span>
+    </h1>
+    <p class="text-gray-500 text-sm max-w-lg mx-auto">
+        AI-driven 7-phase recon workflow — subdomain discovery, endpoint and port analysis
+        (naabu + nmap), intelligent template selection, Nuclei scanning, and automated validation.
+    </p>
+</div>
+
+<!-- ═══ Scan Input Card ═══ -->
+<div class="tech-card max-w-2xl mx-auto p-8 mb-8 animate-fade-in" style="animation-delay: 0.1s;">
+    <div class="flex items-center gap-3 mb-6">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, #FFD700, #FF8C00, #DC143C);">
+            <svg class="w-4 h-4" fill="#000" viewBox="0 0 24 24">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+            </svg>
+        </div>
+        <div>
+            <h2 class="text-lg font-bold text-white">Target Configuration</h2>
+            <p class="text-xs text-gray-500">Enter a domain to begin the recon pipeline</p>
+        </div>
+    </div>
+    <form id="scanForm" class="flex gap-3">
+        <div class="flex-1 relative">
+            <div class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
+                </svg>
+            </div>
+            <input type="text"
+                   id="targetDomain"
+                   class="input-dark w-full pl-10 pr-4 py-3 rounded-xl text-sm"
+                   placeholder="example.com"
+                   autocomplete="off"
+                   spellcheck="false"
+                   required>
+        </div>
+        <button type="submit"
+                id="startScanBtn"
+                class="btn-gradient px-8 py-3 rounded-xl text-sm font-bold tracking-wider">
+            <span class="flex items-center gap-2">
+                <svg class="w-4 h-4" id="scanBtnIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                <span id="scanBtnText">START SCAN</span>
+            </span>
+        </button>
+    </form>
+</div>
+
+<!-- ═══ Active scan context (from Recent Scans → Scan center) ═══ -->
+<div id="scanContextBanner" class="hidden max-w-4xl mx-auto mb-6 animate-fade-in">
+    <div class="tech-card p-4 border border-orange-900/40" style="background: rgba(255,140,0,0.06);">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider" style="color: #FF8C00;">Scan center</p>
+                <p class="text-sm text-white mt-1"><span id="scanContextTitle">—</span></p>
+                <p class="text-xs text-gray-500 mt-1" id="scanContextSub">—</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a id="scanLinkFindings" href="#" class="text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all hover:bg-white/5" style="border-color: #444; color: #FFD700;">Findings</a>
+                <a id="scanLinkGraph" href="#" class="text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all hover:bg-white/5" style="border-color: #444; color: #FFD700;">Attack graph</a>
+                <a href="/dashboard" class="text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all hover:bg-white/5" style="border-color: #444; color: #888;">Dashboard</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ Phase Progress Tracker ═══ -->
+<div class="max-w-2xl mx-auto mb-8 animate-fade-in" style="animation-delay: 0.2s;" id="phaseTracker">
+    <div class="flex items-center gap-2 mb-3">
+        <span class="text-xs text-gray-500 font-semibold uppercase tracking-wider">Pipeline Progress</span>
+        <span class="text-xs font-mono px-2 py-0.5 rounded-full" style="background: rgba(255,140,0,0.1); color: #FF8C00;" id="phaseStatusLabel">IDLE</span>
+    </div>
+    <div class="phase-tracker">
+        <div class="phase-step" id="phase-1" data-phase="phase1">
+            <div class="text-xs font-bold mb-1">P1</div>
+            <div class="text-[10px]">Discovery</div>
+        </div>
+        <div class="phase-step" id="phase-2" data-phase="phase2">
+            <div class="text-xs font-bold mb-1">P2</div>
+            <div class="text-[10px]">Analysis + Ports</div>
+        </div>
+        <div class="phase-step" id="phase-3" data-phase="phase3">
+            <div class="text-xs font-bold mb-1">P3</div>
+            <div class="text-[10px]">AI Select</div>
+        </div>
+        <div class="phase-step" id="phase-4" data-phase="phase4">
+            <div class="text-xs font-bold mb-1">P4</div>
+            <div class="text-[10px]">Aggregate</div>
+        </div>
+        <div class="phase-step" id="phase-5" data-phase="phase5">
+            <div class="text-xs font-bold mb-1">P5</div>
+            <div class="text-[10px]">Nuclei</div>
+        </div>
+        <div class="phase-step" id="phase-6" data-phase="phase6">
+            <div class="text-xs font-bold mb-1">P6</div>
+            <div class="text-[10px]">Validate</div>
+        </div>
+        <div class="phase-step" id="phase-7" data-phase="phase7">
+            <div class="text-xs font-bold mb-1">P7</div>
+            <div class="text-[10px]">Report</div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ Terminal Output ═══ -->
+<div class="max-w-4xl mx-auto animate-fade-in" style="animation-delay: 0.3s;">
+    <div class="terminal" id="terminal" style="height: 480px;">
+        <div class="terminal-header">
+            <div class="terminal-dot red"></div>
+            <div class="terminal-dot yellow"></div>
+            <div class="terminal-dot green"></div>
+            <span class="terminal-title">TECHNIEUM RECON — Live Output</span>
+            <div class="ml-auto flex items-center gap-2">
+                <div class="w-2 h-2 rounded-full" id="terminalStatusDot" style="background: #333;"></div>
+                <span class="text-[10px] font-mono" id="terminalStatusText" style="color: #555;">AWAITING SCAN</span>
+            </div>
+        </div>
+        <div class="terminal-body" id="terminalBody">
+<span class="text-gray-600">  _____         _           _                  
+ |_   _|__  ___| |_ _ __(_) ___ _   _ _ __ ___  
+   | |/ _ \/ __| '_ \| '_ \| |/ _ \ | | | '_ ` _ \ 
+   | |  __/ (__| | | | | | | |  __/ |_| | | | | | |
+   |_|\___|\___|_| |_|_| |_|_|\___|\__,_|_| |_| |_|
+</span>
+<span class="text-gray-500">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span class="text-gray-500">  AI-Driven Security Reconnaissance Framework v2.0</span>
+<span class="text-gray-500">  Enter a target domain and press START SCAN.</span>
+<span class="text-gray-500">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ Recent Scans ═══ -->
+<div class="max-w-4xl mx-auto mt-10 animate-fade-in" style="animation-delay: 0.4s;" id="recentScansSection">
+    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        Recent Scans
+    </h3>
+    <div id="recentScansList" class="space-y-2">
+        <div class="text-xs text-gray-600 font-mono py-4 text-center">No scans yet. Launch your first scan above.</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    // ── DOM References ──
+    const form          = document.getElementById('scanForm');
+    const targetInput   = document.getElementById('targetDomain');
+    const startBtn      = document.getElementById('startScanBtn');
+    const btnText       = document.getElementById('scanBtnText');
+    const btnIcon       = document.getElementById('scanBtnIcon');
+    const terminalBody  = document.getElementById('terminalBody');
+    const statusDot     = document.getElementById('terminalStatusDot');
+    const statusText    = document.getElementById('terminalStatusText');
+    const phaseLabel    = document.getElementById('phaseStatusLabel');
+    const terminal      = document.getElementById('terminal');
+
+    let eventSource = null;
+    let isScanning = false;
+    let streamFromUrl = false;
+    let activeScanId = null;
+    let reconnectTimer = null;
+    let reconnectAttempts = 0;
+    let sseErrorCooldownTimer = null;
+    let visibilityResumeTimer = null;
+    let heartbeatTimer = null;
+    /** Highest pipeline log sequence applied (server); catch-up uses ?after=lastLogSeq */
+    let lastLogSeq = -1;
+    const MAX_TERMINAL_LINES = 4000;
+    const MAX_CATCHUP_RENDER = 1200;
+    let catchupTrimNotified = false;
+    /** Survives full page navigation (e.g. Scan → Dashboard → Scan) so logs reconnect. */
+    const ACTIVE_SCAN_STORAGE_KEY = 'technieum_active_scan_id';
+
+    function persistActiveScan(scanId) {
+        try {
+            if (scanId == null) {
+                sessionStorage.removeItem(ACTIVE_SCAN_STORAGE_KEY);
+            } else {
+                sessionStorage.setItem(ACTIVE_SCAN_STORAGE_KEY, String(scanId));
+            }
+        } catch (e) {}
+    }
+
+    function clearReconnectTimer() {
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+    }
+
+    function isPageVisible() {
+        return document.visibilityState === 'visible';
+    }
+
+    async function fetchScanStatus(scanId) {
+        const res = await fetch('/api/scan/' + scanId);
+        const s = await res.json().catch(() => ({}));
+        return { ok: res.ok, s };
+    }
+
+    function scheduleReconnect(reason) {
+        if (!activeScanId || !isScanning) return;
+        clearReconnectTimer();
+        const delay = reason === 'fast' ? 400 : 1100;
+        reconnectTimer = setTimeout(() => { void doReconnect(); }, delay);
+    }
+
+    async function doReconnect() {
+        reconnectTimer = null;
+        if (!activeScanId || !isScanning) return;
+        if (!isPageVisible()) {
+            // Avoid aggressive reconnect churn while tab is backgrounded.
+            scheduleReconnect();
+            return;
+        }
+        await fetchLogCatchup('reconnect');
+        try {
+            const { ok, s } = await fetchScanStatus(activeScanId);
+            if (!ok || s.error) {
+                if (reconnectAttempts < 12) {
+                    reconnectAttempts++;
+                    scheduleReconnect();
+                } else {
+                    appendLog('[CONNECTION] Could not resume live log after several tries.', 'error');
+                    resetUI(false);
+                    activeScanId = null;
+                    streamFromUrl = false;
+                }
+                return;
+            }
+            reconnectAttempts = 0;
+            if (s.status === 'running') {
+                connectSSE(activeScanId, { fromUrl: streamFromUrl });
+            } else if (s.status === 'completed') {
+                if (eventSource) {
+                    eventSource.close();
+                    eventSource = null;
+                }
+                await fetchLogCatchup('reconnect-done');
+                appendLog('');
+                appendLog('✔ All phases complete. Open Findings or Attack graph for this scan.', 'success');
+                resetUI(true);
+                activeScanId = null;
+                streamFromUrl = false;
+                loadRecentScans();
+            } else {
+                appendLog('[CONNECTION] Scan is no longer running.', 'error');
+                resetUI(false);
+                activeScanId = null;
+                streamFromUrl = false;
+            }
+        } catch (e) {
+            if (reconnectAttempts < 12) {
+                reconnectAttempts++;
+                scheduleReconnect();
+            } else {
+                appendLog('[CONNECTION] Could not resume live log (network error).', 'error');
+                resetUI(false);
+            }
+        }
+    }
+
+    // ── Form Submit ──
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isScanning) return;
+
+        const target = targetInput.value.trim();
+        if (!target) return;
+
+        isScanning = true;
+        startBtn.disabled = true;
+        btnText.textContent = 'SCANNING...';
+        btnIcon.innerHTML = '<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="30 70" class="animate-spin origin-center"/>';
+        statusDot.style.background = '#FF8C00';
+        statusText.textContent = 'SCANNING';
+        statusText.style.color = '#FF8C00';
+        phaseLabel.textContent = 'RUNNING';
+        phaseLabel.style.background = 'rgba(255,140,0,0.15)';
+        phaseLabel.style.color = '#FF8C00';
+
+        // Clear terminal (pipeline text comes from server buffer + SSE)
+        lastLogSeq = -1;
+        terminalBody.innerHTML = '';
+        appendLog('▶ Starting scan for: ' + target + ' — loading live log…', 'info');
+        appendLog('');
+
+        try {
+            const res = await fetch('/api/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target }),
+            });
+            const data = await res.json();
+
+            if (data.error) {
+                appendLog('[ERROR] ' + data.error, 'error');
+                resetUI();
+                return;
+            }
+
+            // Connect SSE
+            streamFromUrl = false;
+            activeScanId = data.scan_id;
+            reconnectAttempts = 0;
+            connectSSE(data.scan_id);
+        } catch (err) {
+            appendLog('[ERROR] Failed to start scan: ' + err.message, 'error');
+            resetUI();
+        }
+    });
+
+    // ── SSE Connection ──
+    function connectSSE(scanId, opts) {
+        opts = opts || {};
+        clearReconnectTimer();
+        activeScanId = scanId;
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+        }
+
+        eventSource = new EventSource('/api/stream/' + scanId);
+        persistActiveScan(scanId);
+
+        eventSource.onopen = () => {
+            reconnectAttempts = 0;
+            void fetchLogCatchup('sse-open');
+        };
+
+        eventSource.onmessage = (event) => {
+            let data;
+            try {
+                data = JSON.parse(event.data);
+            } catch (e) {
+                return;
+            }
+
+            if (data.type === 'heartbeat') {
+                return;
+            }
+
+            if (data.type === 'log') {
+                const msg = data.message;
+                const seq = typeof data.seq === 'number' ? data.seq : null;
+                if (seq !== null && seq <= lastLogSeq) {
+                    return;
+                }
+                appendLog(msg, classifyLogLine(msg));
+                updatePhaseTracker(msg);
+                if (seq !== null) {
+                    lastLogSeq = Math.max(lastLogSeq, seq);
+                }
+
+            } else if (data.type === 'complete') {
+                clearReconnectTimer();
+                if (eventSource) {
+                    eventSource.close();
+                    eventSource = null;
+                }
+                const finishComplete = () => {
+                    lastLogSeq = -1;
+                    appendLog('');
+                    appendLog('✔ All phases complete. Open Findings or Attack graph for this scan.', 'success');
+                    resetUI(true);
+                    loadRecentScans();
+                };
+                void fetchLogCatchup('sse-complete').then(finishComplete).catch(finishComplete);
+            }
+        };
+
+        eventSource.onerror = () => {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+            if (!activeScanId || !isScanning) return;
+            if (!isPageVisible()) {
+                // Browser background tabs often suspend SSE. Resume when visible.
+                scheduleReconnect();
+                return;
+            }
+
+            if (sseErrorCooldownTimer) return;
+            sseErrorCooldownTimer = setTimeout(() => { sseErrorCooldownTimer = null; }, 1500);
+
+            fetchScanStatus(activeScanId).then(({ ok, s }) => {
+                if (!ok || !s || s.error) {
+                    appendLog('[CONNECTION] Live stream dropped — checking scan status…', 'info');
+                    scheduleReconnect();
+                    return;
+                }
+                if (s.status === 'running') {
+                    void fetchLogCatchup('sse-error');
+                    appendLog('[CONNECTION] Live stream paused (e.g. tab in background) — reconnecting…', 'info');
+                    scheduleReconnect('fast');
+                    return;
+                }
+                if (s.status === 'completed') {
+                    clearReconnectTimer();
+                    const finishPoll = () => {
+                        lastLogSeq = -1;
+                        appendLog('');
+                        appendLog('✔ All phases complete. Open Findings or Attack graph for this scan.', 'success');
+                        resetUI(true);
+                        loadRecentScans();
+                    };
+                    void fetchLogCatchup('poll-complete').then(finishPoll).catch(finishPoll);
+                    return;
+                }
+                appendLog('[CONNECTION] Live stream ended.', 'error');
+                clearReconnectTimer();
+                activeScanId = null;
+                streamFromUrl = false;
+                resetUI(false);
+            }).catch(() => scheduleReconnect('fast'));
+        };
+    }
+
+    // ── Terminal Append ──
+    function classifyLogLine(msg) {
+        let cls = '';
+        if (msg.includes('━━━') || msg.includes('═══') || msg.includes('PHASE')) cls = 'phase-header';
+        else if (msg.includes('[ERROR]') || msg.includes('⚠')) cls = 'error';
+        else if (msg.includes('✔') || msg.includes('COMPLETE')) cls = 'success';
+        else if (msg.includes('▶') || msg.startsWith('[')) cls = 'info';
+        return cls;
+    }
+
+    function appendLog(msg, cls) {
+        const line = document.createElement('div');
+        line.className = 'terminal-line' + (cls ? ' ' + cls : '');
+        line.textContent = msg;
+        terminalBody.appendChild(line);
+        // Keep terminal responsive for large scans.
+        while (terminalBody.childElementCount > MAX_TERMINAL_LINES) {
+            terminalBody.removeChild(terminalBody.firstElementChild);
+        }
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function applyServerLogRows(rows) {
+        if (!rows || !rows.length) return;
+        let rowsToRender = rows;
+        if (rows.length > MAX_CATCHUP_RENDER) {
+            rowsToRender = rows.slice(rows.length - MAX_CATCHUP_RENDER);
+            if (!catchupTrimNotified) {
+                appendLog('[LOG BUFFER] Large backlog detected. Showing latest lines only to keep UI responsive.', 'info');
+                catchupTrimNotified = true;
+            }
+        }
+        for (const row of rowsToRender) {
+            const seq = row.seq;
+            const msg = row.message;
+            if (typeof seq === 'number' && seq <= lastLogSeq) continue;
+            appendLog(msg, classifyLogLine(msg));
+            updatePhaseTracker(msg);
+            if (typeof seq === 'number') lastLogSeq = Math.max(lastLogSeq, seq);
+        }
+    }
+
+    async function fetchLogCatchup(reason) {
+        if (activeScanId == null) return;
+        const sid = activeScanId;
+        try {
+            const res = await fetch('/api/scan/' + sid + '/logs?after=' + lastLogSeq);
+            const j = await res.json();
+            if (!res.ok) return;
+            applyServerLogRows(j.lines);
+            if (typeof j.next_seq === 'number' && j.next_seq > 0) {
+                lastLogSeq = Math.max(lastLogSeq, j.next_seq - 1);
+            }
+            return j;
+        } catch (e) {}
+        return null;
+    }
+
+    async function resumeLiveMonitor(contextLabel) {
+        if (!activeScanId || !isScanning) return;
+        const j = await fetchLogCatchup(contextLabel);
+        terminal.scrollTop = terminal.scrollHeight;
+        const esOpen = eventSource && eventSource.readyState === EventSource.OPEN;
+        if (esOpen) return;
+        try {
+            const { ok, s } = await fetchScanStatus(activeScanId);
+            if (!ok || !s) return;
+            if (s.status === 'running') {
+                appendLog('[CONNECTION] Resuming live stream…', 'info');
+                reconnectAttempts = 0;
+                connectSSE(activeScanId, { fromUrl: streamFromUrl });
+                return;
+            }
+            if (s.status === 'completed') {
+                appendLog('✔ All phases complete. Open Findings or Attack graph for this scan.', 'success');
+                resetUI(true);
+                loadRecentScans();
+                return;
+            }
+            if (s.status === 'failed') {
+                appendLog('[SCAN] Scan failed. Check recent logs and settings.', 'error');
+                resetUI(false);
+            }
+        } catch (e) {}
+    }
+
+    // ── Phase Tracker Update ──
+    const phaseMap = {
+        'PHASE 1': 'phase1',
+        'PHASE 2': 'phase2',
+        'PHASE 3': 'phase3',
+        'PHASE 4': 'phase4',
+        'PHASE 5': 'phase5',
+        'PHASE 6': 'phase6',
+        'PHASE 7': 'phase7',
+    };
+
+    let currentPhaseNum = 0;
+
+    function updatePhaseTracker(msg) {
+        for (const [label, phase] of Object.entries(phaseMap)) {
+            if (msg.includes(label)) {
+                const num = parseInt(label.replace('PHASE ', ''));
+
+                // Mark previous phases as completed
+                for (let i = 1; i < num; i++) {
+                    const el = document.getElementById('phase-' + i);
+                    if (el) {
+                        el.classList.remove('active');
+                        el.classList.add('completed');
+                    }
+                }
+
+                // Mark current phase as active
+                const currentEl = document.getElementById('phase-' + num);
+                if (currentEl) {
+                    currentEl.classList.remove('completed');
+                    currentEl.classList.add('active');
+                }
+
+                currentPhaseNum = num;
+                break;
+            }
+        }
+    }
+
+    // ── Reset UI ──
+    function resetUI(success) {
+        clearReconnectTimer();
+        lastLogSeq = -1;
+        catchupTrimNotified = false;
+        isScanning = false;
+        persistActiveScan(null);
+        activeScanId = null;
+        streamFromUrl = false;
+        startBtn.disabled = false;
+        btnText.textContent = 'START SCAN';
+        btnIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>';
+
+        if (success) {
+            statusDot.style.background = '#4CAF50';
+            statusText.textContent = 'COMPLETE';
+            statusText.style.color = '#4CAF50';
+            phaseLabel.textContent = 'COMPLETE';
+            phaseLabel.style.background = 'rgba(76,175,80,0.15)';
+            phaseLabel.style.color = '#4CAF50';
+
+            // Mark all phases complete
+            for (let i = 1; i <= 7; i++) {
+                const el = document.getElementById('phase-' + i);
+                if (el) {
+                    el.classList.remove('active');
+                    el.classList.add('completed');
+                }
+            }
+        } else {
+            statusDot.style.background = '#DC143C';
+            statusText.textContent = 'IDLE';
+            statusText.style.color = '#555';
+            phaseLabel.textContent = 'IDLE';
+        }
+    }
+
+    /**
+     * Attach live log + SSE for a running scan (shared: ?scan_id=… or return from Dashboard).
+     */
+    async function enterLiveMonitorForScan(idNum, s, opts) {
+        opts = opts || {};
+        const scanCenter = !!opts.scanCenter;
+        targetInput.value = s.target || '';
+        activeScanId = idNum;
+        reconnectAttempts = 0;
+        lastLogSeq = -1;
+        catchupTrimNotified = false;
+        terminalBody.innerHTML = '';
+
+        if (scanCenter) {
+            const banner = document.getElementById('scanContextBanner');
+            document.getElementById('scanContextTitle').textContent = '#' + idNum + ' — ' + (s.target || 'unknown');
+            document.getElementById('scanContextSub').textContent =
+                'Status: ' + (s.status || '—') + ' · Findings: ' + (s.total_findings != null ? s.total_findings : '—');
+            document.getElementById('scanLinkFindings').href = '/findings?scan_id=' + idNum;
+            document.getElementById('scanLinkGraph').href = '/attack-graph?scan_id=' + idNum;
+            banner.classList.remove('hidden');
+            appendLog('━━━ Scan center · #' + idNum + ' — ' + (s.target || '') + ' ━━━', 'phase-header');
+            appendLog('Status: ' + (s.status || 'unknown') + ' | Findings in DB: ' + (s.total_findings != null ? s.total_findings : 0), 'info');
+            appendLog('Tip: Attack graph refreshes live while the scan is running.', 'info');
+        } else {
+            appendLog('[SCAN] Resuming live monitor — scan #' + idNum + ' (' + (s.target || '') + ') is still running.', 'info');
+            appendLog('(You left this page while the scan was active; buffered logs are restored below.)', 'info');
+        }
+        appendLog('');
+
+        streamFromUrl = true;
+        isScanning = true;
+        startBtn.disabled = true;
+        btnText.textContent = 'LIVE…';
+        btnIcon.innerHTML = '<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="30 70" class="animate-spin origin-center"/>';
+        statusDot.style.background = '#FF8C00';
+        statusText.textContent = 'LIVE';
+        statusText.style.color = '#FF8C00';
+        phaseLabel.textContent = 'RUNNING';
+        phaseLabel.style.background = 'rgba(255,140,0,0.15)';
+        phaseLabel.style.color = '#FF8C00';
+
+        appendLog('[SCAN] Fetching buffered logs and attaching stream…', 'info');
+        await fetchLogCatchup(scanCenter ? 'scan-context-running' : 'nav-resume-running');
+        connectSSE(idNum, { fromUrl: true });
+    }
+
+    /** After navigating away (Dashboard, etc.), reconnect to any in-progress scan. */
+    async function resumeRunningScanIfAny() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('scan_id')) {
+            return;
+        }
+        let pick = null;
+        try {
+            const res = await fetch('/api/scans');
+            const scans = await res.json();
+            const runningIds = scans
+                .filter(function (x) { return x.status === 'running'; })
+                .map(function (x) { return x.id; })
+                .sort(function (a, b) { return b - a; });
+            let stored = null;
+            try {
+                stored = sessionStorage.getItem(ACTIVE_SCAN_STORAGE_KEY);
+            } catch (e) {}
+            if (stored) {
+                const sid = parseInt(stored, 10);
+                if (!isNaN(sid) && runningIds.indexOf(sid) !== -1) {
+                    pick = sid;
+                }
+            }
+            if (pick == null && runningIds.length) {
+                pick = runningIds[0];
+            }
+            if (pick == null && stored) {
+                const sid = parseInt(stored, 10);
+                if (!isNaN(sid)) {
+                    const st = await fetchScanStatus(sid);
+                    if (st.ok && st.s && st.s.status === 'running') {
+                        pick = sid;
+                    }
+                }
+            }
+        } catch (e) {
+            return;
+        }
+        if (pick == null) {
+            return;
+        }
+        const { ok, s } = await fetchScanStatus(pick);
+        if (!ok || !s || s.error || s.status !== 'running') {
+            return;
+        }
+        await enterLiveMonitorForScan(pick, s, { scanCenter: false });
+    }
+
+    function scanToast(msg, isError) {
+        const existing = document.getElementById('_scan_toast');
+        if (existing) existing.remove();
+        const t = document.createElement('div');
+        t.id = '_scan_toast';
+        t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 24px;border-radius:12px;font-size:13px;font-weight:600;background:' +
+            (isError ? '#DC143C' : 'linear-gradient(135deg,#FFD700,#FF8C00)') + ';color:' + (isError ? '#fff' : '#000') + ';';
+        t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 3200);
+    }
+
+    // Recent scans: one handler — Remove vs open Scan center
+    const recentListEl = document.getElementById('recentScansList');
+    if (recentListEl) {
+        recentListEl.addEventListener('click', async (e) => {
+            const removeBtn = e.target.closest('[data-remove-scan]');
+            if (removeBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const scanId = removeBtn.getAttribute('data-remove-scan');
+                if (!scanId) return;
+                if (!confirm('Remove this scan and all its findings from the database?')) return;
+                try {
+                    const res = await fetch('/api/scan/' + scanId, { method: 'DELETE' });
+                    let data = {};
+                    const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+                    if (ct.includes('application/json')) {
+                        data = await res.json().catch(() => ({}));
+                    }
+                    if (!res.ok) {
+                        scanToast(data.error || 'Could not remove scan', true);
+                        return;
+                    }
+                    scanToast('Scan removed', false);
+                    loadRecentScans();
+                } catch (err) {
+                    scanToast('Network error', true);
+                }
+                return;
+            }
+            const row = e.target.closest('[data-recent-scan]');
+            if (!row) return;
+            const sid = row.getAttribute('data-recent-scan');
+            if (sid) window.location.href = '/?scan_id=' + encodeURIComponent(sid);
+        });
+    }
+
+    // ── Load Recent Scans ──
+    async function loadRecentScans() {
+        try {
+            const res = await fetch('/api/scans');
+            const scans = await res.json();
+            const container = document.getElementById('recentScansList');
+
+            if (!scans.length) {
+                container.innerHTML = '<div class="text-xs text-gray-600 font-mono py-4 text-center">No scans yet. Launch your first scan above.</div>';
+                return;
+            }
+
+            container.innerHTML = scans.map(s => `
+                <div class="tech-card p-4 flex items-center justify-between gap-3 hover:border-gray-600 transition-all cursor-pointer" data-recent-scan="${s.id}" title="Open in Scan center">
+                    <div class="flex items-center gap-4 flex-1 min-w-0">
+                        <div class="w-2 h-2 rounded-full shrink-0 ${s.status === 'completed' ? 'bg-green-500' : s.status === 'running' ? 'bg-orange-500 animate-pulse' : 'bg-red-500'}"></div>
+                        <div class="min-w-0">
+                            <span class="text-sm font-semibold text-white">${s.target}</span>
+                            <span class="text-xs text-gray-500 ml-3">Scan #${s.id}</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-xs font-mono hidden sm:inline ${s.total_findings > 0 ? 'text-orange-400' : 'text-gray-600'}">${s.total_findings} findings</span>
+                        <span class="text-xs text-gray-600 hidden md:inline">${s.started_at || ''}</span>
+                        <span class="text-xs px-2 py-1 rounded-full font-semibold
+                            ${s.status === 'completed' ? 'bg-green-900/30 text-green-400' : s.status === 'running' ? 'bg-orange-900/30 text-orange-400' : 'bg-red-900/30 text-red-400'}">
+                            ${s.status.toUpperCase()}
+                        </span>
+                        <button type="button"
+                                data-remove-scan="${s.id}"
+                                class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-red-900/50 text-red-400 hover:border-red-500 hover:bg-red-950/30 transition-all cursor-pointer">
+                            Remove
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        } catch (e) {}
+    }
+
+    async function applyScanFromQuery() {
+        const params = new URLSearchParams(window.location.search);
+        const sid = params.get('scan_id');
+        if (!sid) return;
+        try {
+            const res = await fetch('/api/scan/' + encodeURIComponent(sid));
+            const s = await res.json().catch(() => ({}));
+            if (!res.ok || s.error) {
+                scanToast(s.error || 'Scan not found', true);
+                return;
+            }
+            const idNum = parseInt(sid, 10);
+            targetInput.value = s.target || '';
+
+            if (s.status === 'running') {
+                await enterLiveMonitorForScan(idNum, s, { scanCenter: true });
+                return;
+            }
+
+            activeScanId = idNum;
+            const banner = document.getElementById('scanContextBanner');
+            document.getElementById('scanContextTitle').textContent = '#' + idNum + ' — ' + (s.target || 'unknown');
+            document.getElementById('scanContextSub').textContent =
+                'Status: ' + (s.status || '—') + ' · Findings: ' + (s.total_findings != null ? s.total_findings : '—');
+            document.getElementById('scanLinkFindings').href = '/findings?scan_id=' + idNum;
+            document.getElementById('scanLinkGraph').href = '/attack-graph?scan_id=' + idNum;
+            banner.classList.remove('hidden');
+
+            lastLogSeq = -1;
+            catchupTrimNotified = false;
+            terminalBody.innerHTML = '';
+            appendLog('━━━ Scan center · #' + idNum + ' — ' + (s.target || '') + ' ━━━', 'phase-header');
+            appendLog('Status: ' + (s.status || 'unknown') + ' | Findings in DB: ' + (s.total_findings != null ? s.total_findings : 0), 'info');
+            appendLog('Tip: Attack graph refreshes live while the scan is running.', 'info');
+            appendLog('');
+
+            statusDot.style.background = s.status === 'completed' ? '#4CAF50' : '#DC143C';
+            statusText.textContent = (s.status || 'IDLE').toUpperCase();
+            statusText.style.color = s.status === 'completed' ? '#4CAF50' : '#FF8C00';
+            phaseLabel.textContent = s.status === 'completed' ? 'COMPLETE' : 'IDLE';
+            await fetchLogCatchup('scan-context-closed');
+            appendLog('This scan is not running.', 'info');
+            if (s.status === 'failed' && s.error_msg) {
+                appendLog('[SCAN] ' + s.error_msg, 'error');
+            }
+            appendLog('Use Findings, Attack graph, or Dashboard for stored results.', 'info');
+            persistActiveScan(null);
+            activeScanId = null;
+            streamFromUrl = false;
+        } catch (err) {
+            terminalBody.innerHTML = '';
+            appendLog('[ERROR] Could not load selected scan context.', 'error');
+            appendLog(String(err && err.message ? err.message : err), 'error');
+        }
+    }
+
+    // When returning to this tab: pull any lines missed while backgrounded, then fix SSE if needed
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (!activeScanId || !isScanning) return;
+        if (visibilityResumeTimer) clearTimeout(visibilityResumeTimer);
+        visibilityResumeTimer = setTimeout(async () => {
+            visibilityResumeTimer = null;
+            await resumeLiveMonitor('tab-visible');
+        }, 250);
+    });
+
+    window.addEventListener('pageshow', (ev) => {
+        if (!activeScanId || !isScanning) return;
+        void resumeLiveMonitor(ev.persisted ? 'bfcache' : 'pageshow');
+    });
+
+    // Lightweight safety net while scan is running and tab is visible.
+    heartbeatTimer = setInterval(() => {
+        if (!activeScanId || !isScanning) return;
+        if (!isPageVisible()) return;
+        const esOpen = eventSource && eventSource.readyState === EventSource.OPEN;
+        if (!esOpen) void resumeLiveMonitor('heartbeat');
+    }, 15000);
+
+    // Load recent scans; restore ?scan_id=…; then resume live logs if you navigated away during a run
+    void (async function initScanPage() {
+        await loadRecentScans();
+        await applyScanFromQuery();
+        await resumeRunningScanIfAny();
+    })();
+})();
+</script>
+
+<style>
+    @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+    .animate-spin {
+        animation: spin 1s linear infinite;
+    }
+</style>
+{% endblock %}

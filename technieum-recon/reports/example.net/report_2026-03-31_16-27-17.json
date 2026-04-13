@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "generated_at": "2026-03-31T16:27:17.755487",
+    "target": "example.net",
+    "scan_id": 15,
+    "tool": "TECHNIEUM Recon Framework v2.0"
+  },
+  "summary": {
+    "total_subdomains": 0,
+    "live_hosts": 0,
+    "endpoints_discovered": 0,
+    "open_ports_discovered": 0,
+    "nmap_service_lines": 0,
+    "total_findings": 0,
+    "severity": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0,
+      "info": 0
+    }
+  },
+  "findings": [],
+  "subdomains": [],
+  "live_hosts": []
+}

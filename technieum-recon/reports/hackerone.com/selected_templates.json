@@ -1,0 +1,355 @@
+[
+  {
+    "tag": "node",
+    "template_count": 9,
+    "sample_files": [
+      "node-exporter-metrics.yaml",
+      "node-nunjucks-ssti.yaml",
+      "package-json.yaml",
+      "pcdn-cache-node.yaml",
+      "private-key-exposure.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve",
+    "template_count": 2,
+    "sample_files": [
+      "CVE-2023-24488.yaml",
+      "CVE-2023-32235.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "xss",
+    "template_count": 1,
+    "sample_files": [
+      "CVE-2023-24488.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "sqli",
+    "template_count": 30,
+    "sample_files": [
+      "74cms-AjaxCommon-sqli.yaml",
+      "74cms-sqli.yaml",
+      "advanced-booking-calendar-sqli.yaml",
+      "aerocms-sqli.yaml",
+      "alumni-management-sqli.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "lfi",
+    "template_count": 1,
+    "sample_files": [
+      "CVE-2023-32235.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "rce",
+    "template_count": 1,
+    "sample_files": [
+      "cve-2022-1388.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "ssrf",
+    "template_count": 1,
+    "sample_files": [
+      "spon-ip-ssrf.yaml"
+    ],
+    "priority": "high"
+  },
+  {
+    "tag": "redirect",
+    "template_count": 30,
+    "sample_files": [
+      "age-gate-open-redirect.yaml",
+      "aspnuke-openredirect.yaml",
+      "attitude-theme-open-redirect.yaml",
+      "attitude-wp-theme-open-redirect.yaml",
+      "bitrix-open-redirect.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "exposure",
+    "template_count": 30,
+    "sample_files": [
+      "access-log.yaml",
+      "accueil-wampserver.yaml",
+      "ace-admin-dashboard.yaml",
+      "acunetix-360-installer.yaml",
+      "adiscon-loganalyzer (2).yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "misconfig",
+    "template_count": 30,
+    "sample_files": [
+      "ace-admin-dashboard.yaml",
+      "acunetix-360-installer.yaml",
+      "adobe-connect-username-exposure.yaml",
+      "aem-acs-common.yaml",
+      "aem-crx-bypass.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "default-login",
+    "template_count": 30,
+    "sample_files": [
+      "3com-nj2000-default-login.yaml",
+      "3ware-default-login.yaml",
+      "activemq-default-login.yaml",
+      "aem-default-login.yaml",
+      "aem-felix-console.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "auth-bypass",
+    "template_count": 30,
+    "sample_files": [
+      "alumni-management-sqli.yaml",
+      "castel-digital-sqli.yaml",
+      "commax-biometric-auth-bypass.yaml",
+      "cve-2017-7921.yaml",
+      "cve-2018-8715.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "injection",
+    "template_count": 30,
+    "sample_files": [
+      "cacti-weathermap-file-write.yaml",
+      "CVE-2017-1000486.yaml",
+      "cve-2017-14535.yaml",
+      "cve-2018-1207.yaml",
+      "cve-2019-10092.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "debug",
+    "template_count": 30,
+    "sample_files": [
+      "apache-server-status.yaml",
+      "aspx-debug-mode.yaml",
+      "badarg-log.yaml",
+      "browserless-debugger.yaml",
+      "collectd-exporter-metrics.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "files",
+    "template_count": 30,
+    "sample_files": [
+      "appsettings-file-disclosure.yaml",
+      "atom-sync-remote.yaml",
+      "azure-pipelines-exposed.yaml",
+      "cakephp-config.yaml",
+      "cloud-config.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "fileupload",
+    "template_count": 30,
+    "sample_files": [
+      "3dprint-arbitrary-file-upload.yaml",
+      "ait-csv-import-export-rce.yaml",
+      "CVE-2016-3088.yaml",
+      "CVE-2017-15715.yaml",
+      "CVE-2017-6090.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "http",
+    "template_count": 30,
+    "sample_files": [
+      "1006779104.yaml",
+      "1009789326.yaml",
+      "1010176007.yaml",
+      "1013829490.yaml",
+      "1034889782.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "generic",
+    "template_count": 30,
+    "sample_files": [
+      "akamai-s3-cache-poisoning.yaml",
+      "basic-xss-prober.yaml",
+      "cache-poisoning.yaml",
+      "crlf-injection.yaml",
+      "crossdomain-xml.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "disclosure",
+    "template_count": 30,
+    "sample_files": [
+      "adobe-connect-username-exposure.yaml",
+      "apache-tomcat-CVE-2022-34305.yaml",
+      "beward-ipcamera-disclosure.yaml",
+      "blazor-boot.yaml",
+      "cisco-meraki-exposure.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "logs",
+    "template_count": 30,
+    "sample_files": [
+      "access-log.yaml",
+      "cve-2018-12634.yaml",
+      "darkstat-detect.yaml",
+      "django-framework-exceptions.yaml",
+      "doris-dashboard.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "backup",
+    "template_count": 30,
+    "sample_files": [
+      "connectwise-backup-manager.yaml",
+      "db-schema.yaml",
+      "froxlor-database-backup.yaml",
+      "gcloud-object-versioning-not-enabled_1.yaml",
+      "odoo-database-manager (2).yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "admin",
+    "template_count": 30,
+    "sample_files": [
+      "airflow-panel (2).yaml",
+      "airflow-panel.yaml",
+      "aspcms-backend-panel.yaml",
+      "backpack-admin-panel.yaml",
+      "CVE-2023-32315.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "auth",
+    "template_count": 27,
+    "sample_files": [
+      "circarlife-default-login.yaml",
+      "config-file.yaml",
+      "credentials.yaml",
+      "cve-2021-31581.yaml",
+      "cve-2021-41691.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "token",
+    "template_count": 30,
+    "sample_files": [
+      "artifactory-api-token.yaml",
+      "atlassian-api-token.yaml",
+      "azure-connection-string.yaml",
+      "clojars-api-token.yaml",
+      "cloudinary-credentials.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "vuln",
+    "template_count": 30,
+    "sample_files": [
+      "woocommerce-pdf-invoices-xss.yaml",
+      "woodwing-git.yaml",
+      "woodwing-phpinfo.yaml",
+      "wooyun-path-traversal.yaml",
+      "wordpress-accessible-wpconfig.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2021",
+    "template_count": 30,
+    "sample_files": [
+      "cisco-unified-communications-log4j.yaml",
+      "cisco-vmanage-log4j.yaml",
+      "citrix-xenapp-log4j-rce.yaml",
+      "code42-log4j-rce.yaml",
+      "custom_nuclei-6.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2022",
+    "template_count": 30,
+    "sample_files": [
+      "cve-2020-14408.yaml",
+      "cve-2022-0140(1).yaml",
+      "cve-2022-0140-6603.yaml",
+      "CVE-2022-0148-6604.yaml",
+      "cve-2022-0148-6605.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2019",
+    "template_count": 30,
+    "sample_files": [
+      "cve-2019-0193.yaml",
+      "cve-2019-0193_1.yaml",
+      "CVE-2019-0230.yaml",
+      "cve-2019-10068.yaml",
+      "cve-2019-10092.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2018",
+    "template_count": 30,
+    "sample_files": [
+      "CVE-2018-0296.yaml",
+      "CVE-2018-1000130.yaml",
+      "CVE-2018-1000671 (2).yaml",
+      "CVE-2018-1000671.yaml",
+      "cve-2018-10095.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2017",
+    "template_count": 30,
+    "sample_files": [
+      "CVE-2017-1000027 (2).yaml",
+      "cve-2017-1000027.yaml",
+      "cve-2017-1000028.yaml",
+      "CVE-2017-1000029 (2).yaml",
+      "CVE-2017-1000029.yaml"
+    ],
+    "priority": "medium"
+  },
+  {
+    "tag": "cve2016",
+    "template_count": 30,
+    "sample_files": [
+      "CVE-2016-0957.yaml",
+      "CVE-2016-1000126-2641.yaml",
+      "CVE-2016-1000126-2642.yaml",
+      "cve-2016-1000126-2643.yaml",
+      "CVE-2016-1000127-2647.yaml"
+    ],
+    "priority": "medium"
+  }
+]
