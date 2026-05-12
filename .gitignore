@@ -2,6 +2,10 @@
 technieum-recon/reports/
 technieum-recon/technieum.db
 
+# Generated template index files (too large for git; regenerate with build_template_index.py)
+technieum-recon/scripts/template_index.json
+technieum-recon/scripts/template_tags_summary.json
+
 # Session / tooling data
 .claude/
 
