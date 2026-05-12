@@ -76,6 +76,13 @@ def _vuln_matches_tech(v: dict, tech: str) -> bool:
 
 
 def _slim_vuln(v: dict) -> dict:
+    raw_paths = v.get("affected_paths")
+    if isinstance(raw_paths, str):
+        try:
+            import json as _json
+            raw_paths = _json.loads(raw_paths)
+        except Exception:
+            raw_paths = []
     return {
         "id": v.get("id"),
         "name": v.get("name") or v.get("template_id") or "Finding",
@@ -84,7 +91,13 @@ def _slim_vuln(v: dict) -> dict:
         "url": v.get("url", v.get("matched_at", "")),
         "matched_at": v.get("matched_at", ""),
         "template_id": v.get("template_id", ""),
+        "description": v.get("description", ""),
         "ai_validated": bool(v.get("ai_validated")),
+        "ai_reason": v.get("ai_reason", "") or v.get("reason", ""),
+        "ai_remediation": v.get("ai_remediation", ""),
+        "ai_confidence": v.get("ai_confidence", 0),
+        "occurrences": v.get("occurrences", 1) or 1,
+        "affected_paths": raw_paths or [],
     }
 
 

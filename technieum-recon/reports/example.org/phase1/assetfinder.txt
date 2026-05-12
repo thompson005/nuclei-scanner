@@ -1,8 +1,0 @@
-example.org
-www.example.org
-example.org
-example.org
-example.org
-www.example.org
-www.testdomain.example.org
-name@example.org

@@ -2,9 +2,11 @@
 Technieum Recon Workflow — SQLite Database Layer
 Tables: scans, vulnerabilities
 """
+import json
 import sqlite3
 import os
 from datetime import datetime
+from urllib.parse import urlparse
 from config import DATABASE_PATH
 
 
@@ -18,7 +20,7 @@ def _connect():
 
 
 def init_db():
-    """Create tables if they don't exist."""
+    """Create tables if they don't exist and recover from unclean shutdowns."""
     conn = _connect()
     conn.executescript(
         """
@@ -52,15 +54,28 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_vuln_severity ON vulnerabilities(severity);
         """
     )
-    # Add ai_reason if DB was created before this column existed
-    try:
-        conn.execute("ALTER TABLE vulnerabilities ADD COLUMN ai_reason TEXT")
-    except sqlite3.OperationalError:
-        pass
-    try:
-        conn.execute("ALTER TABLE vulnerabilities ADD COLUMN ai_remediation TEXT")
-    except sqlite3.OperationalError:
-        pass
+    migrations = [
+        "ALTER TABLE vulnerabilities ADD COLUMN ai_reason TEXT",
+        "ALTER TABLE vulnerabilities ADD COLUMN ai_remediation TEXT",
+        "ALTER TABLE vulnerabilities ADD COLUMN occurrences INTEGER DEFAULT 1",
+        "ALTER TABLE vulnerabilities ADD COLUMN affected_paths TEXT",
+    ]
+    for sql in migrations:
+        try:
+            conn.execute(sql)
+        except sqlite3.OperationalError:
+            pass
+
+    # Recover from unclean shutdown: scans left 'running' from a previous process.
+    # Only mark scans that started more than 4 hours ago — anything recent might
+    # belong to a worker thread still alive in this process (e.g. Flask reloaded
+    # while a scan was in flight). The lazy per-request reconciliation in
+    # _reconcile_scan_runtime handles freshly-orphaned scans within minutes.
+    conn.execute(
+        "UPDATE scans SET status='failed', error_msg='Process interrupted (unclean shutdown)' "
+        "WHERE status='running' "
+        "AND started_at < datetime('now', '-4 hours')"
+    )
     conn.commit()
     conn.close()
 
@@ -149,14 +164,51 @@ def insert_vulnerability(scan_id: int, vuln: dict):
 
 
 def bulk_insert_vulnerabilities(scan_id: int, vulns: list[dict]):
-    """Insert multiple vulnerabilities in a single transaction."""
-    conn = _connect()
+    """Deduplicate then insert vulnerabilities in a single transaction.
+
+    SSL/TLS/WAF templates are grouped by (template_id, host, port) because
+    the same template meaningfully differs per port (e.g. TLS 1.0 on 443 vs 8443).
+    All other templates are grouped by (template_id, host) — the same CVE firing
+    on 54 crawled paths is one finding with 54 affected paths, not 54 findings.
+    """
+    _PROTO_PREFIXES = ("ssl", "tls", "waf-detect")
+
+    def _dedup_key(v: dict) -> tuple:
+        tid = v.get("template-id", v.get("template_id", "")).lower()
+        host = (v.get("host") or "").lower().split(":")[0]
+        if any(tid.startswith(p) or p in tid for p in _PROTO_PREFIXES):
+            url = v.get("matched-at", v.get("matched_at", v.get("url", "")))
+            try:
+                parsed = urlparse(url)
+                port = str(parsed.port or (443 if parsed.scheme == "https" else 80))
+            except Exception:
+                port = ""
+            return (tid, host, port)
+        return (tid, host)
+
+    # Group by key, keep highest-confidence representative
+    groups: dict[tuple, dict] = {}
     for v in vulns:
+        k = _dedup_key(v)
+        url = v.get("matched-at", v.get("matched_at", v.get("url", "")))
+        if k not in groups:
+            groups[k] = {"rep": v, "urls": [], "count": 0}
+        grp = groups[k]
+        grp["count"] += 1
+        if url and url not in grp["urls"]:
+            grp["urls"].append(url)
+        if v.get("ai_confidence", 0) > grp["rep"].get("ai_confidence", 0):
+            grp["rep"] = v
+
+    conn = _connect()
+    for grp in groups.values():
+        v = grp["rep"]
         conn.execute(
             """INSERT INTO vulnerabilities
             (scan_id, template_id, name, severity, host, url, matched_at,
-             description, ai_validated, ai_confidence, ai_reason, ai_remediation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             description, ai_validated, ai_confidence, ai_reason, ai_remediation,
+             occurrences, affected_paths)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 scan_id,
                 v.get("template-id", v.get("template_id", "")),
@@ -170,6 +222,8 @@ def bulk_insert_vulnerabilities(scan_id: int, vulns: list[dict]):
                 v.get("ai_confidence", 0.0),
                 v.get("reason", v.get("ai_reason", "")) or "",
                 v.get("ai_remediation", "") or "",
+                grp["count"],
+                json.dumps(grp["urls"]),
             ),
         )
     conn.commit()
@@ -184,6 +238,16 @@ def get_vulnerabilities(scan_id: int) -> list[dict]:
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+
+def get_vulnerability(vuln_id: int) -> dict | None:
+    conn = _connect()
+    row = conn.execute(
+        "SELECT v.*, s.target FROM vulnerabilities v JOIN scans s ON v.scan_id = s.id WHERE v.id = ?",
+        (vuln_id,),
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
 
 
 def get_all_vulnerabilities() -> list[dict]:

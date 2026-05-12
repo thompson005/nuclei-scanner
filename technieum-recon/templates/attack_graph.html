@@ -43,8 +43,22 @@
         <div id="techPanel" class="space-y-3 max-h-[480px] overflow-y-auto text-sm"></div>
     </div>
     <div id="detailPanel" class="tech-card p-5 hidden">
-        <h2 class="text-sm font-bold gradient-text mb-3">Selection</h2>
-        <div id="detailContent" class="text-sm text-gray-300 space-y-2 font-mono break-all"></div>
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold gradient-text" id="detailPanelTitle">Selection</h2>
+            <button id="analyzeBtn" class="hidden text-xs px-3 py-1.5 rounded-lg font-semibold transition"
+                style="background: linear-gradient(135deg,#f97316,#dc2626); color:#fff;"
+                onclick="analyzeCurrentFinding()">
+                ✦ AI Analysis
+            </button>
+        </div>
+        <div id="detailContent" class="text-sm text-gray-300 space-y-2 break-all"></div>
+        <div id="aiAnalysisSection" class="hidden mt-4 border-t border-white/10 pt-4 space-y-3">
+            <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs font-bold text-orange-400 uppercase tracking-wide">AI Analysis</span>
+                <span id="aiAnalysisSpinner" class="hidden text-xs text-gray-500 animate-pulse">analyzing…</span>
+            </div>
+            <div id="aiAnalysisContent" class="text-xs text-gray-300 space-y-3"></div>
+        </div>
     </div>
 </div>
 
@@ -192,12 +206,115 @@ function renderTechPanel(panel) {
     });
 }
 
+let currentFinding = null;
+
 function showDetail(obj, phaseKey) {
     const panel = document.getElementById('detailPanel');
     const content = document.getElementById('detailContent');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const aiSection = document.getElementById('aiAnalysisSection');
+    const panelTitle = document.getElementById('detailPanelTitle');
+
     panel.classList.remove('hidden');
-    const lines = Object.entries(obj).map(([k,v]) => `<div><span class="text-gray-500">${esc(k)}</span><br/><span class="text-gray-200">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span></div>`);
-    content.innerHTML = `<div class="text-amber-400 text-xs mb-2">${esc(phaseKey)}</div>` + lines.join('');
+    aiSection.classList.add('hidden');
+    document.getElementById('aiAnalysisContent').innerHTML = '';
+
+    const isVuln = phaseKey === 'vulnerabilities';
+    currentFinding = isVuln ? obj : null;
+
+    if (isVuln && obj.id) {
+        analyzeBtn.classList.remove('hidden');
+        panelTitle.textContent = 'Finding Detail';
+    } else {
+        analyzeBtn.classList.add('hidden');
+        panelTitle.textContent = 'Selection';
+    }
+
+    if (isVuln) {
+        const sevColor = sevColors[obj.severity] || '#888';
+        const rows = [
+            ['Severity', `<span style="color:${sevColor};font-weight:700">${esc((obj.severity||'').toUpperCase())}</span>`],
+            ['Name', esc(obj.name || '')],
+            ['Host', `<span class="font-mono text-teal-300">${esc(obj.host || '')}</span>`],
+            ['Matched At', `<span class="font-mono text-xs text-gray-400">${esc(obj.matched_at || obj.url || '')}</span>`],
+            ['Template', `<span class="font-mono text-xs text-gray-400">${esc(obj.template_id || '')}</span>`],
+            ['Description', esc(obj.description || '')],
+        ];
+        if ((obj.occurrences || 1) > 1) {
+            const paths = Array.isArray(obj.affected_paths) ? obj.affected_paths : [];
+            const preview = paths.slice(0, 5).map(p => `<div class="font-mono text-xs text-gray-400 break-all">${esc(p)}</div>`).join('');
+            const more = paths.length > 5 ? `<div class="text-xs text-gray-600 mt-0.5">…and ${paths.length - 5} more</div>` : '';
+            rows.push([`Affected Paths (${obj.occurrences}×)`, `<div class="space-y-0.5">${preview}${more}</div>`]);
+        }
+        if (obj.ai_reason) rows.push(['AI Reason', esc(obj.ai_reason)]);
+        if (obj.ai_remediation) rows.push(['Remediation', `<span class="text-green-400">${esc(obj.ai_remediation)}</span>`]);
+        content.innerHTML = rows.map(([k,v]) =>
+            `<div class="py-1.5 border-b border-white/5">
+                <div class="text-[10px] uppercase text-gray-500 mb-0.5">${k}</div>
+                <div class="text-gray-200 text-xs">${v}</div>
+            </div>`
+        ).join('');
+    } else {
+        const lines = Object.entries(obj).map(([k,v]) =>
+            `<div class="py-1 border-b border-white/5">
+                <span class="text-[10px] uppercase text-gray-500">${esc(k)}</span>
+                <div class="text-gray-200 text-xs font-mono">${esc(typeof v === 'object' ? JSON.stringify(v) : String(v))}</div>
+            </div>`
+        );
+        content.innerHTML = `<div class="text-amber-400 text-[10px] uppercase mb-2">${esc(phaseKey)}</div>` + lines.join('');
+    }
+}
+
+async function analyzeCurrentFinding() {
+    if (!currentFinding || !currentFinding.id) return;
+    const aiSection = document.getElementById('aiAnalysisSection');
+    const aiContent = document.getElementById('aiAnalysisContent');
+    const spinner = document.getElementById('aiAnalysisSpinner');
+    const btn = document.getElementById('analyzeBtn');
+
+    aiSection.classList.remove('hidden');
+    spinner.classList.remove('hidden');
+    aiContent.innerHTML = '<div class="text-gray-500 text-xs">Calling AI…</div>';
+    btn.disabled = true;
+
+    try {
+        const res = await fetch(`/api/findings/${currentFinding.id}/analyze`, { method: 'POST' });
+        if (!res.ok) throw new Error('API error ' + res.status);
+        const data = await res.json();
+
+        const sections = [
+            { label: 'Summary', key: 'summary', color: 'text-gray-200' },
+            { label: 'Attack Scenario', key: 'attack_scenario', color: 'text-red-300' },
+            { label: 'Business Impact', key: 'business_impact', color: 'text-orange-300' },
+            { label: 'Remediation', key: 'remediation', color: 'text-green-300' },
+            { label: 'Severity Justification', key: 'severity_justification', color: 'text-yellow-300' },
+            { label: 'False Positive Notes', key: 'false_positive_notes', color: 'text-gray-400' },
+        ];
+
+        let html = sections
+            .filter(s => data[s.key] && String(data[s.key]).trim())
+            .map(s => `
+                <div class="rounded-lg bg-black/30 p-3">
+                    <div class="text-[10px] uppercase font-bold text-gray-500 mb-1">${s.label}</div>
+                    <div class="${s.color} text-xs leading-relaxed">${esc(String(data[s.key]))}</div>
+                </div>
+            `).join('');
+
+        if (data.related_references && data.related_references.length) {
+            const refs = data.related_references.map(r => `<span class="font-mono text-teal-400 text-[10px]">${esc(r)}</span>`).join('<br/>');
+            html += `<div class="rounded-lg bg-black/30 p-3">
+                <div class="text-[10px] uppercase font-bold text-gray-500 mb-1">References</div>
+                <div class="space-y-1">${refs}</div>
+            </div>`;
+        }
+
+        aiContent.innerHTML = html || '<div class="text-gray-500 text-xs">No analysis returned.</div>';
+    } catch (e) {
+        aiContent.innerHTML = `<div class="text-red-400 text-xs">Analysis failed: ${esc(e.message)}</div>`;
+    } finally {
+        spinner.classList.add('hidden');
+        btn.disabled = false;
+    }
 }
 
 function applyFilters() {

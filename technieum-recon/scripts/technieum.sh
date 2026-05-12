@@ -44,15 +44,19 @@ _tool_version subfinder
 _tool_version nmap
 
 echo "[PHASE 1] Discovery start: ${DOMAIN}"
+SCAN_MODE="${TECHNIEUM_SCAN_MODE:-deep}"
 SUBFINDER_TIMEOUT="${SUBFINDER_TIMEOUT:-240}"
 AMASS_TIMEOUT="${AMASS_TIMEOUT:-300}"
 ASSETFINDER_TIMEOUT="${ASSETFINDER_TIMEOUT:-180}"
 CHAOS_TIMEOUT="${CHAOS_TIMEOUT:-180}"
 PIDS=()
 if command -v subfinder &>/dev/null; then timeout "${SUBFINDER_TIMEOUT}" subfinder -d "${DOMAIN}" -all -silent -o "${PHASE1_DIR}/subfinder.txt" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE1_DIR}/subfinder.txt"; fi
-if command -v amass &>/dev/null; then timeout "${AMASS_TIMEOUT}" amass enum -passive -d "${DOMAIN}" -o "${PHASE1_DIR}/amass.txt" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE1_DIR}/amass.txt"; fi
+touch "${PHASE1_DIR}/amass.txt" "${PHASE1_DIR}/chaos.txt"
+if [[ "$SCAN_MODE" != "quick" ]]; then
+  if command -v amass &>/dev/null; then timeout "${AMASS_TIMEOUT}" amass enum -passive -d "${DOMAIN}" -o "${PHASE1_DIR}/amass.txt" >/dev/null 2>&1 & PIDS+=($!); fi
+  if command -v chaos &>/dev/null; then timeout "${CHAOS_TIMEOUT}" chaos -d "${DOMAIN}" -silent -o "${PHASE1_DIR}/chaos.txt" >/dev/null 2>&1 & PIDS+=($!); fi
+fi
 if command -v assetfinder &>/dev/null; then timeout "${ASSETFINDER_TIMEOUT}" bash -lc "printf '%s\n' '${DOMAIN}' | assetfinder --subs-only > '${PHASE1_DIR}/assetfinder.txt'" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE1_DIR}/assetfinder.txt"; fi
-if command -v chaos &>/dev/null; then timeout "${CHAOS_TIMEOUT}" chaos -d "${DOMAIN}" -silent -o "${PHASE1_DIR}/chaos.txt" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE1_DIR}/chaos.txt"; fi
 for pid in "${PIDS[@]}"; do wait "$pid" 2>/dev/null || true; done
 cat "${PHASE1_DIR}/subfinder.txt" "${PHASE1_DIR}/amass.txt" "${PHASE1_DIR}/assetfinder.txt" "${PHASE1_DIR}/chaos.txt" 2>/dev/null | grep -v '^$' | sort -u > "${PHASE1_DIR}/all_subdomains.txt" || true
 TOTAL_SUBS=$(wc -l < "${PHASE1_DIR}/all_subdomains.txt" 2>/dev/null | tr -d ' ' || echo "0")
@@ -109,15 +113,22 @@ if command -v nmap &>/dev/null && [ "${OPEN_PORTS}" -gt 0 ] 2>/dev/null; then
   awk -F: '{print $1}' "${NAABU_OUT}" | grep -v '^$' | sort -u > "${NMAP_HOSTS}" || true
   [ -s "${NMAP_HOSTS}" ] && timeout 900 nmap -sV -Pn -T4 -iL "${NMAP_HOSTS}" -oN "${NMAP_TXT}" -oX "${NMAP_XML}" >/dev/null 2>&1 || true
 fi
+SCAN_MODE="${TECHNIEUM_SCAN_MODE:-deep}"
 PIDS=()
 GAU_TIMEOUT="${GAU_TIMEOUT:-240}"
 KATANA_TIMEOUT="${KATANA_TIMEOUT:-240}"
 WAYBACKURLS_TIMEOUT="${WAYBACKURLS_TIMEOUT:-240}"
-if command -v gau &>/dev/null; then timeout "${GAU_TIMEOUT}" bash -lc "cat '${LIVE_HOSTS}' | gau --threads 5 > '${PHASE2_DIR}/gau.txt'" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE2_DIR}/gau.txt"; fi
-if command -v katana &>/dev/null; then timeout "${KATANA_TIMEOUT}" katana -list "${LIVE_HOSTS}" -silent -d 3 -o "${PHASE2_DIR}/katana.txt" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE2_DIR}/katana.txt"; fi
-if command -v waybackurls &>/dev/null; then timeout "${WAYBACKURLS_TIMEOUT}" bash -lc "cat '${LIVE_HOSTS}' | waybackurls > '${PHASE2_DIR}/waybackurls.txt'" >/dev/null 2>&1 & PIDS+=($!); else touch "${PHASE2_DIR}/waybackurls.txt"; fi
-for pid in "${PIDS[@]}"; do wait "$pid" 2>/dev/null || true; done
-cat "${PHASE2_DIR}/gau.txt" "${PHASE2_DIR}/katana.txt" "${PHASE2_DIR}/waybackurls.txt" 2>/dev/null | grep -v '^$' | sort -u > "${PHASE2_DIR}/all_endpoints.txt" || true
+touch "${PHASE2_DIR}/gau.txt" "${PHASE2_DIR}/katana.txt" "${PHASE2_DIR}/waybackurls.txt"
+if [[ "$SCAN_MODE" == "quick" ]]; then
+  echo "[QUICK MODE] Skipping GAU/Katana/waybackurls — using httpx results only"
+  cp "${LIVE_HOSTS}" "${PHASE2_DIR}/all_endpoints.txt" 2>/dev/null || touch "${PHASE2_DIR}/all_endpoints.txt"
+else
+  if command -v gau &>/dev/null; then timeout "${GAU_TIMEOUT}" bash -lc "cat '${LIVE_HOSTS}' | gau --threads 5 > '${PHASE2_DIR}/gau.txt'" >/dev/null 2>&1 & PIDS+=($!); fi
+  if command -v katana &>/dev/null; then timeout "${KATANA_TIMEOUT}" katana -list "${LIVE_HOSTS}" -silent -d 3 -o "${PHASE2_DIR}/katana.txt" >/dev/null 2>&1 & PIDS+=($!); fi
+  if command -v waybackurls &>/dev/null; then timeout "${WAYBACKURLS_TIMEOUT}" bash -lc "cat '${LIVE_HOSTS}' | waybackurls > '${PHASE2_DIR}/waybackurls.txt'" >/dev/null 2>&1 & PIDS+=($!); fi
+  for pid in "${PIDS[@]}"; do wait "$pid" 2>/dev/null || true; done
+  cat "${PHASE2_DIR}/gau.txt" "${PHASE2_DIR}/katana.txt" "${PHASE2_DIR}/waybackurls.txt" 2>/dev/null | grep -v '^$' | sort -u > "${PHASE2_DIR}/all_endpoints.txt" || true
+fi
 if command -v jq &>/dev/null; then jq -R -s -c 'split("\n")|map(select(. != ""))' < "${PHASE2_DIR}/all_endpoints.txt" > "${PHASE2_DIR}/endpoints.json" 2>/dev/null || echo "[]" > "${PHASE2_DIR}/endpoints.json"; else python3 -c "import json;lines=[l.strip() for l in open('${PHASE2_DIR}/all_endpoints.txt') if l.strip()];json.dump(lines,open('${PHASE2_DIR}/endpoints.json','w'))" 2>/dev/null || echo "[]" > "${PHASE2_DIR}/endpoints.json"; fi
 if command -v whatweb &>/dev/null; then timeout 300 whatweb -i "${LIVE_HOSTS}" --log-json="${PHASE2_DIR}/technologies.json" 2>/dev/null || echo "[]" > "${PHASE2_DIR}/technologies.json"; else echo "[]" > "${PHASE2_DIR}/technologies.json"; fi
 python3 - "${PHASE2_DIR}/technologies.json" <<'PY' 2>/dev/null || echo "[]" > "${PHASE2_DIR}/technologies.json"

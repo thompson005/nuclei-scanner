@@ -8,7 +8,7 @@ import subprocess
 import platform
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"), override=True)
 
 # ── Paths ──────────────────────────────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +22,9 @@ TEMPLATES_DIR = os.getenv(
 )
 
 # ── AI API Keys ────────────────────────────────────────────────────────
+# For true Phase 3 AI template selection, set OPENAI_API_KEY and OPENAI_MODEL
+# in technieum-recon/.env, restart Flask, then verify /api/system-status or
+# Settings -> Test AI connectivity reports OpenAI as configured.
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
 
@@ -46,7 +49,15 @@ DEBUG = os.getenv("FLASK_DEBUG", "1") == "1"
 
 # ── WSL Configuration ─────────────────────────────────────────────────
 IS_WINDOWS = platform.system() == "Windows"
-USE_WSL = IS_WINDOWS  # Auto-detect: use WSL on Windows
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+USE_WSL = _env_bool("TECHNIEUM_USE_WSL", IS_WINDOWS)
 
 # Detect which WSL distro to use (kali-linux, Ubuntu, etc.)
 WSL_DISTRO = os.getenv("WSL_DISTRO", "")
@@ -54,7 +65,7 @@ WSL_DISTRO = os.getenv("WSL_DISTRO", "")
 
 def _detect_wsl_distro() -> str:
     """Auto-detect the installed WSL distribution."""
-    if not IS_WINDOWS:
+    if not IS_WINDOWS or not USE_WSL:
         return ""
     # If user explicitly set it in .env, use that
     if WSL_DISTRO:

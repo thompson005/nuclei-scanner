@@ -3,12 +3,15 @@ Technieum Recon Workflow — Flask Application
 Routes: UI pages, scan API, SSE log streaming, dashboard data,
         findings viewer, attack graph, settings, exports
 """
+import ipaddress
 import os
 import io
 import csv
 import json
 import re
+import sys
 import html as html_module
+import subprocess
 import threading
 from datetime import datetime, timezone
 from queue import Empty
@@ -37,20 +40,85 @@ from modules.db import (
     init_db, create_scan, get_scan, get_all_scans, delete_scan,
     get_vulnerabilities, get_all_vulnerabilities, get_dashboard_stats,
     delete_vulnerability, vulnerability_belongs_to_scan,
-    update_scan,
+    update_scan, get_vulnerability,
 )
-from modules.scanner import run_full_scan, get_log_queue, get_scan_logs_after, is_scan_active
-from modules.ai_integration import probe_ai_providers
+from modules.scanner import (
+    run_full_scan, get_log_queue, get_scan_logs_after, is_scan_active,
+    probe_wsl_status, probe_nuclei_status,
+)
+from modules.ai_integration import probe_ai_providers, analyze_finding_with_ai
 from modules.kill_chain_builder import build_kill_chain_payload
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
 RUNNING_SCAN_GRACE_SECONDS = int(os.getenv("RUNNING_SCAN_GRACE_SECONDS", "90"))
 
+# Only one scan runs at a time — SQLite + single file system per domain can't
+# safely handle concurrent writes. Returns 409 if a scan is already running.
+_scan_semaphore = threading.BoundedSemaphore(1)
+
+
+def _validate_target(target: str) -> str:
+    """Validate and normalise the scan target. Raises ValueError on bad input."""
+    # Must look like a hostname/domain (letters, digits, hyphens, dots)
+    if not re.match(r'^[a-zA-Z0-9][a-zA-Z0-9\-\.]{1,253}[a-zA-Z0-9]$', target):
+        raise ValueError("Invalid domain format. Use a plain domain like example.com")
+    # Reject private/loopback/link-local IPs entered as targets
+    try:
+        ip = ipaddress.ip_address(target)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise ValueError("Private, loopback, and reserved IP addresses are not allowed")
+    except ValueError as exc:
+        # If it's not a valid IP at all, that's fine — it's a domain
+        if "not allowed" in str(exc):
+            raise
+    return target
+
+
+_ALLOWED_SETTINGS = {
+    "OPENAI_API_KEY", "OPENAI_MODEL",
+    "NUCLEI_PATH", "HTTPX_PATH", "SUBFINDER_PATH", "NAABU_PATH", "NMAP_PATH",
+    "TEMPLATES_DIR", "NUCLEI_TEMPLATES_DIR",
+    "NUCLEI_RATE_LIMIT", "RATE_LIMIT", "NUCLEI_THREADS", "THREADS",
+    "NUCLEI_TIMEOUT", "TIMEOUT",
+    "NAABU_RATE", "NAABU_TOP_PORTS",
+    "TECHNIEUM_USE_WSL", "TECHNIEUM_PIPELINE_MODE", "TECHNIEUM_PIPELINE_FALLBACK",
+    "NUCLEI_USE_ALL_TEMPLATES", "NUCLEI_VERBOSE", "NUCLEI_MAX_TARGETS",
+    "NUCLEI_TEMPLATE_CHUNK_SIZE",
+}
+
 
 # ── Initialize DB on startup ──────────────────────────────────────────
 with app.app_context():
     init_db()
+
+
+# ── Auto-refresh template index if stale (background thread) ──────────
+def _maybe_rebuild_template_index() -> None:
+    """Rebuild template_tags_summary.json if it is older than 24 h or missing."""
+    scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+    summary = os.path.join(scripts_dir, "template_tags_summary.json")
+    index_script = os.path.join(scripts_dir, "build_template_index.py")
+    if not os.path.isfile(index_script):
+        return
+    stale = True
+    if os.path.isfile(summary):
+        age_s = (datetime.now().timestamp() - os.path.getmtime(summary))
+        stale = age_s > 86400  # older than 24 h
+    if stale and os.path.isdir(TEMPLATES_DIR):
+        try:
+            subprocess.run(
+                [sys.executable, index_script, "--dir", TEMPLATES_DIR],
+                timeout=300,
+                capture_output=True,
+            )
+            if hasattr(app, "_template_count"):
+                del app._template_count  # bust cached count
+        except Exception:
+            pass
+
+
+threading.Thread(target=_maybe_rebuild_template_index, daemon=True).start()
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -144,34 +212,45 @@ def start_scan():
     """Start a new reconnaissance scan for the given target domain."""
     data = request.get_json(force=True)
     target = data.get("target", "").strip().lower()
+    scan_mode = data.get("mode", "quick").strip().lower()
+    if scan_mode not in {"quick", "deep"}:
+        scan_mode = "quick"
 
     if not target:
         return jsonify({"error": "Target domain is required."}), 400
 
-    # Sanitize: remove protocol, trailing slashes
+    # Sanitize: remove protocol, trailing slashes, www prefix
     for prefix in ("https://", "http://", "www."):
         if target.startswith(prefix):
             target = target[len(prefix):]
-    target = target.rstrip("/")
+    target = target.rstrip("/").split("/")[0]  # strip any path component too
 
-    if not target or " " in target:
+    if not target:
         return jsonify({"error": "Invalid domain format."}), 400
 
-    # Create scan record
-    scan_id = create_scan(target)
+    try:
+        target = _validate_target(target)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
-    # Create report directory
+    # Only one scan at a time
+    if not _scan_semaphore.acquire(blocking=False):
+        return jsonify({"error": "A scan is already running. Wait for it to finish before starting another."}), 409
+
+    def _run_and_release(t, sid, sm):
+        try:
+            run_full_scan(t, sid, sm)
+        finally:
+            _scan_semaphore.release()
+
+    # Create scan record and report directory
+    scan_id = create_scan(target)
     os.makedirs(os.path.join(REPORTS_DIR, target), exist_ok=True)
 
-    # Launch scan in background thread
-    thread = threading.Thread(
-        target=run_full_scan,
-        args=(target, scan_id),
-        daemon=True,
-    )
+    thread = threading.Thread(target=_run_and_release, args=(target, scan_id, scan_mode), daemon=True)
     thread.start()
 
-    return jsonify({"scan_id": scan_id, "target": target, "status": "running"}), 202
+    return jsonify({"scan_id": scan_id, "target": target, "status": "running", "mode": scan_mode}), 202
 
 
 @app.route("/api/scan/<int:scan_id>/logs")
@@ -277,6 +356,34 @@ def api_delete_vulnerability(vuln_id):
 def api_dashboard_stats():
     """Return aggregated dashboard statistics."""
     return jsonify(get_dashboard_stats())
+
+
+@app.route("/api/findings/<int:finding_id>/analyze", methods=["POST"])
+def api_analyze_finding(finding_id):
+    """Deep AI analysis of a single finding for the attack graph detail panel."""
+    finding = get_vulnerability(finding_id)
+    if not finding:
+        return jsonify({"error": "Finding not found"}), 404
+
+    target = finding.get("target", "")
+    scan_id = finding.get("scan_id")
+
+    technologies: list = []
+    if scan_id and target:
+        import os as _os
+        tech_path = _os.path.join(
+            _os.path.dirname(_os.path.abspath(__file__)),
+            "reports", target, "phase2", "technologies.json",
+        )
+        if _os.path.isfile(tech_path):
+            try:
+                with open(tech_path, "r", encoding="utf-8") as _f:
+                    technologies = json.load(_f)
+            except Exception:
+                pass
+
+    analysis = analyze_finding_with_ai(finding, target_domain=target, technologies=technologies)
+    return jsonify(analysis)
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -607,9 +714,15 @@ def save_settings():
                     key, val = line.split("=", 1)
                     existing[key.strip()] = val.strip()
 
-    # Update with new values (skip blank/placeholder values)
+    # Update with new values — only allow known keys, reject newline injection
+    unknown_keys = [k for k in data if k not in _ALLOWED_SETTINGS]
+    if unknown_keys:
+        return jsonify({"success": False, "error": f"Unknown setting(s): {', '.join(unknown_keys)}"}), 400
+
     for key, val in data.items():
         val = str(val).strip()
+        if "\n" in val or "\r" in val:
+            return jsonify({"success": False, "error": f"Invalid value for {key}: newlines not allowed"}), 400
         if val and not val.endswith("..."):
             existing[key] = val
 
@@ -639,15 +752,22 @@ def system_status():
     # Use cached count (computed once, stored on app)
     if not hasattr(app, '_template_count'):
         app._template_count = 0
-        if os.path.isdir(TEMPLATES_DIR):
-            try:
-                # Count .yaml files recursively to reflect full vault size.
+        # Fast path: read count from pre-built index (avoids walking 200K+ files)
+        _index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "template_index.json")
+        try:
+            if os.path.isfile(_index_path):
+                import json as _json
+                with open(_index_path, "r", encoding="utf-8") as _fh:
+                    _idx = _json.load(_fh)
+                app._template_count = len(_idx)
+            elif os.path.isdir(TEMPLATES_DIR):
+                # Fallback: walk directory (slow on large vaults)
                 count = 0
                 for root, _dirs, files in os.walk(TEMPLATES_DIR):
                     count += sum(1 for name in files if name.endswith(".yaml"))
                 app._template_count = count
-            except Exception:
-                pass
+        except Exception:
+            pass
 
     pdf_engine = "none"
     if WEASYPRINT_AVAILABLE:
@@ -655,8 +775,32 @@ def system_status():
     elif FPDF2_AVAILABLE:
         pdf_engine = "fpdf2"
 
+    wsl_status = probe_wsl_status()
+    forced_mode = os.getenv("TECHNIEUM_PIPELINE_MODE", "").strip().lower()
+    fallback_enabled = os.getenv("TECHNIEUM_PIPELINE_FALLBACK", "1").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    if forced_mode in ("minimal", "minimal_python", "python"):
+        pipeline_mode = "minimal_python"
+    elif not getattr(app_config, "USE_WSL", False) and os.name == "nt":
+        pipeline_mode = "minimal_python"
+    elif getattr(app_config, "USE_WSL", False) and wsl_status.get("ok") is False and fallback_enabled:
+        pipeline_mode = "minimal_python_on_wsl_failure"
+    else:
+        pipeline_mode = "full_bash"
+    nuclei_status = probe_nuclei_status(
+        force_native=(os.name == "nt" and pipeline_mode.startswith("minimal_python"))
+    )
+
     return jsonify({
         "wsl_distro": getattr(app_config, "DETECTED_DISTRO", ""),
+        "use_wsl": getattr(app_config, "USE_WSL", False),
+        "wsl_ok": wsl_status.get("ok"),
+        "wsl_error_preview": wsl_status.get("error_preview", ""),
+        "nuclei_available": nuclei_status.get("ok"),
+        "nuclei_version": nuclei_status.get("version", ""),
+        "nuclei_error_preview": nuclei_status.get("error_preview", ""),
+        "pipeline_mode": pipeline_mode,
         "template_count": app._template_count,
         "openai_configured": bool(
             app_config.OPENAI_API_KEY
@@ -671,8 +815,48 @@ def system_status():
 
 
 # ═══════════════════════════════════════════════════════════════════════
+#  Template Vault Management
+# ═══════════════════════════════════════════════════════════════════════
+
+@app.route("/api/templates/update", methods=["POST"])
+def update_templates():
+    """
+    Clone/update template repos and rebuild the index.
+    Streams output as newline-delimited text so the UI can show progress.
+    """
+    scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+    clone_script = os.path.join(scripts_dir, "clone_templates.py")
+    if not os.path.isfile(clone_script):
+        return jsonify({"error": "clone_templates.py not found in scripts/"}), 500
+
+    def _generate():
+        try:
+            proc = subprocess.Popen(
+                [sys.executable, clone_script, "--vault", TEMPLATES_DIR],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            for line in iter(proc.stdout.readline, ""):
+                yield line.rstrip() + "\n"
+            proc.stdout.close()
+            proc.wait()
+            # Bust the cached template count so /api/system-status reflects new total
+            if hasattr(app, "_template_count"):
+                del app._template_count
+            yield f"[DONE] exit_code={proc.returncode}\n"
+        except Exception as exc:
+            yield f"[ERROR] {exc}\n"
+
+    return Response(stream_with_context(_generate()), mimetype="text/plain")
+
+
+# ═══════════════════════════════════════════════════════════════════════
 #  Entry Point
 # ═══════════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=DEBUG, threaded=True)
+    # use_reloader=False prevents the Werkzeug debug reloader from killing scan worker threads
+    app.run(host="0.0.0.0", port=5000, debug=DEBUG, threaded=True, use_reloader=False)

@@ -7,63 +7,75 @@
 
 {% block content %}
 <!-- ═══ Header ═══ -->
-<div class="flex items-center justify-between mb-8 animate-fade-in">
+<div class="flex items-center justify-between mb-8 animate-fade-in flex-wrap gap-4">
     <div>
         <h1 class="text-2xl font-bold">
             <span class="gradient-text">Findings</span>
             <span class="text-white">Viewer</span>
         </h1>
-        <p class="text-gray-500 text-sm mt-1">AI-validated vulnerability triage and export</p>
+        <p class="text-gray-500 text-sm mt-1">All Nuclei findings — AI-confirmed and pending review</p>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-3 flex-wrap justify-end">
         <select id="scanSelect" class="input-dark px-4 py-2 rounded-xl text-sm" onchange="loadFindings()">
             <option value="">Select a scan...</option>
         </select>
-        <button onclick="exportCSV()" class="px-4 py-2 rounded-xl text-sm font-semibold border transition-all hover:bg-white/5" 
+        <button onclick="exportCSV()" class="px-4 py-2 rounded-xl text-sm font-semibold border transition-all hover:bg-white/5"
                 style="border-color: #333; color: #FFD700;">
             ⬇ Export CSV
         </button>
         <button onclick="exportPDF()" class="btn-gradient px-4 py-2 rounded-xl text-sm font-bold">
-            📄 Generate PDF Report
+            📄 PDF Report
         </button>
     </div>
 </div>
 
 <!-- ═══ Severity Summary Cards ═══ -->
-<div class="grid grid-cols-5 gap-4 mb-8 animate-fade-in" style="animation-delay: 0.1s;">
-    <div class="tech-card p-4 text-center" id="card-critical">
+<div class="grid grid-cols-5 gap-4 mb-6 animate-fade-in" style="animation-delay: 0.1s;">
+    <div class="tech-card p-4 text-center">
         <div class="text-3xl font-bold" style="color: #DC143C;" id="count-critical">0</div>
         <div class="text-xs text-gray-500 mt-1">CRITICAL</div>
     </div>
-    <div class="tech-card p-4 text-center" id="card-high">
+    <div class="tech-card p-4 text-center">
         <div class="text-3xl font-bold" style="color: #FF8C00;" id="count-high">0</div>
         <div class="text-xs text-gray-500 mt-1">HIGH</div>
     </div>
-    <div class="tech-card p-4 text-center" id="card-medium">
+    <div class="tech-card p-4 text-center">
         <div class="text-3xl font-bold" style="color: #FFD700;" id="count-medium">0</div>
         <div class="text-xs text-gray-500 mt-1">MEDIUM</div>
     </div>
-    <div class="tech-card p-4 text-center" id="card-low">
+    <div class="tech-card p-4 text-center">
         <div class="text-3xl font-bold" style="color: #4CAF50;" id="count-low">0</div>
         <div class="text-xs text-gray-500 mt-1">LOW</div>
     </div>
-    <div class="tech-card p-4 text-center" id="card-info">
+    <div class="tech-card p-4 text-center">
         <div class="text-3xl font-bold" style="color: #2196F3;" id="count-info">0</div>
         <div class="text-xs text-gray-500 mt-1">INFO</div>
     </div>
 </div>
 
+<!-- ═══ AI Summary Row ═══ -->
+<div id="aiSummaryRow" class="hidden tech-card px-5 py-3 mb-5 flex items-center gap-6 text-sm animate-fade-in" style="animation-delay:0.12s;">
+    <span class="text-gray-500 text-xs font-semibold uppercase tracking-wide">AI Triage:</span>
+    <span class="text-green-400 font-semibold"><span id="aiConfirmedCount">0</span> Confirmed</span>
+    <span class="text-yellow-400 font-semibold"><span id="aiPendingCount">0</span> Pending Review</span>
+    <span class="text-gray-600 text-xs" id="aiTotalCount"></span>
+</div>
+
 <!-- ═══ Filter Bar ═══ -->
-<div class="flex items-center gap-3 mb-4 animate-fade-in" style="animation-delay: 0.15s;">
+<div class="flex items-center gap-3 mb-4 animate-fade-in flex-wrap" style="animation-delay: 0.15s;">
     <span class="text-xs text-gray-500 font-semibold uppercase">Filter:</span>
-    <button class="filter-btn active" data-filter="all" onclick="filterFindings('all', this)">All</button>
-    <button class="filter-btn" data-filter="critical" onclick="filterFindings('critical', this)" style="--accent: #DC143C;">Critical</button>
-    <button class="filter-btn" data-filter="high" onclick="filterFindings('high', this)" style="--accent: #FF8C00;">High</button>
-    <button class="filter-btn" data-filter="medium" onclick="filterFindings('medium', this)" style="--accent: #FFD700;">Medium</button>
-    <button class="filter-btn" data-filter="low" onclick="filterFindings('low', this)" style="--accent: #4CAF50;">Low</button>
+    <button class="filter-btn active" data-filter="all" onclick="setFilter('all', this)">All</button>
+    <button class="filter-btn" data-filter="confirmed" onclick="setFilter('confirmed', this)">✓ AI Confirmed</button>
+    <button class="filter-btn" data-filter="pending" onclick="setFilter('pending', this)">⚠ Pending Review</button>
+    <span class="text-gray-700 text-xs mx-1">|</span>
+    <button class="filter-btn" data-filter="critical" onclick="setFilter('critical', this)" style="--accent:#DC143C;">Critical</button>
+    <button class="filter-btn" data-filter="high" onclick="setFilter('high', this)" style="--accent:#FF8C00;">High</button>
+    <button class="filter-btn" data-filter="medium" onclick="setFilter('medium', this)" style="--accent:#FFD700;">Medium</button>
+    <button class="filter-btn" data-filter="low" onclick="setFilter('low', this)" style="--accent:#4CAF50;">Low</button>
+    <button class="filter-btn" data-filter="info" onclick="setFilter('info', this)" style="--accent:#2196F3;">Info</button>
     <div class="ml-auto">
-        <input type="text" id="searchFindings" placeholder="Search findings..." 
-               class="input-dark px-4 py-2 rounded-xl text-sm w-64" oninput="searchFilter()">
+        <input type="text" id="searchFindings" placeholder="Search findings..."
+               class="input-dark px-4 py-2 rounded-xl text-sm w-64" oninput="renderTable()">
     </div>
 </div>
 
@@ -89,48 +101,79 @@
 </div>
 
 <!-- ═══ Evidence Drawer ═══ -->
-<div id="evidenceDrawer" class="fixed right-0 top-0 h-full w-[500px] z-50 transform translate-x-full transition-transform duration-300"
-     style="background: #121212; border-left: 1px solid #333;">
+<div id="evidenceDrawer" class="fixed right-0 top-0 h-full w-[560px] z-50 transform translate-x-full transition-transform duration-300"
+     style="background: #0e0e0e; border-left: 1px solid #2a2a2a;">
     <div class="p-6 h-full overflow-y-auto">
-        <div class="flex items-center justify-between mb-6">
-            <h3 class="text-lg font-bold gradient-text">Finding Details</h3>
-            <button onclick="closeDrawer()" class="text-gray-500 hover:text-white text-xl">&times;</button>
+
+        <!-- Drawer header -->
+        <div class="flex items-start justify-between mb-5">
+            <div>
+                <h3 class="text-base font-bold gradient-text">Finding Detail</h3>
+                <p class="text-xs text-gray-600 mt-0.5">Click "AI Analysis" for deep investigation</p>
+            </div>
+            <button onclick="closeDrawer()" class="text-gray-500 hover:text-white text-xl leading-none mt-0.5">&times;</button>
         </div>
-        <div id="drawerContent">
-            <!-- Populated dynamically -->
+
+        <!-- Core finding info — populated by openDrawer() -->
+        <div id="drawerFindingInfo"></div>
+
+        <!-- AI Analysis button + panel -->
+        <div id="drawerAiSection" class="hidden mt-5 border-t border-white/10 pt-5">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-orange-400 uppercase tracking-wide">✦ AI Analysis</span>
+                <span id="drawerAiSpinner" class="hidden text-xs text-gray-500 animate-pulse">Analyzing…</span>
+            </div>
+            <div id="drawerAiContent" class="space-y-3 text-sm"></div>
         </div>
+
+        <!-- Analyze button -->
+        <div class="mt-5" id="drawerAnalyzeWrap">
+            <button id="drawerAnalyzeBtn" onclick="analyzeDrawerFinding()"
+                class="w-full py-2.5 rounded-xl text-sm font-bold transition-all"
+                style="background: linear-gradient(135deg,#f97316,#dc2626); color:#fff;">
+                ✦ Analyze with AI
+            </button>
+        </div>
+
     </div>
 </div>
-<div id="drawerOverlay" class="fixed inset-0 bg-black/50 z-40 hidden" onclick="closeDrawer()"></div>
+<div id="drawerOverlay" class="fixed inset-0 bg-black/60 z-40 hidden" onclick="closeDrawer()"></div>
 
 <style>
 .filter-btn {
-    padding: 6px 16px; border-radius: 9999px; font-size: 12px; font-weight: 600;
+    padding: 5px 14px; border-radius: 9999px; font-size: 11px; font-weight: 600;
     border: 1px solid #333; color: #888; background: transparent;
     cursor: pointer; transition: all 0.2s;
 }
 .filter-btn:hover { border-color: #555; color: #ccc; }
 .filter-btn.active { background: rgba(255,140,0,0.15); border-color: #FF8C00; color: #FF8C00; }
+.ai-section-card {
+    background: #141414; border: 1px solid #222; border-radius: 10px; padding: 12px 14px;
+}
+.ai-section-label {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: #555; margin-bottom: 5px;
+}
 </style>
 {% endblock %}
 
 {% block scripts %}
 <script>
+const SEV_COLORS = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3', unknown:'#888'};
 let allFindings = [];
 let currentFilter = 'all';
+let currentDrawerFindingId = null;
 
-// Remove button: capture phase so row onclick never runs (fixes drawer opening + flaky `event`).
+// ── Remove button (capture phase prevents row click bubbling) ─────────
 document.getElementById('findingsBody').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-remove-vuln]');
     if (!btn) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const vulnId = btn.getAttribute('data-remove-vuln');
-    if (vulnId == null || vulnId === '') return;
-    await removeFindingById(vulnId);
+    e.preventDefault(); e.stopPropagation();
+    const id = btn.getAttribute('data-remove-vuln');
+    if (id) await removeFindingById(id);
 }, true);
 
-// Load scan list (supports /findings?scan_id=123 from Scan center)
+// ── Load scans ─────────────────────────────────────────────────────────
 async function loadScans() {
     const res = await fetch('/api/scans');
     const scans = await res.json();
@@ -144,202 +187,345 @@ async function loadScans() {
     });
     const params = new URLSearchParams(window.location.search);
     const pre = params.get('scan_id');
-    if (pre && sel.querySelector('option[value="' + pre + '"]')) {
+    if (pre && sel.querySelector(`option[value="${pre}"]`)) {
         sel.value = pre;
         loadFindings();
     }
 }
 
-// Load findings for selected scan
+// ── Load findings ──────────────────────────────────────────────────────
 async function loadFindings() {
     const scanId = document.getElementById('scanSelect').value;
     if (!scanId) return;
-    
-    const res = await fetch(`/api/vulnerabilities/${scanId}`);
-    allFindings = await res.json();
+    allFindings = await fetch(`/api/vulnerabilities/${scanId}`).then(r => r.json());
     updateCounts();
     renderTable();
 }
 
 function updateCounts() {
-    const counts = {critical:0, high:0, medium:0, low:0, info:0};
+    const sev = {critical:0, high:0, medium:0, low:0, info:0};
+    let confirmed = 0, pending = 0;
     allFindings.forEach(f => {
-        const sev = (f.severity || 'info').toLowerCase();
-        if (counts[sev] !== undefined) counts[sev]++;
-        else counts.info++;
+        const k = (f.severity || 'info').toLowerCase();
+        if (sev[k] !== undefined) sev[k]++; else sev.info++;
+        if (f.ai_validated === 1 || f.ai_validated === true) confirmed++; else pending++;
     });
-    Object.entries(counts).forEach(([k,v]) => {
-        document.getElementById(`count-${k}`).textContent = v;
-    });
+    Object.entries(sev).forEach(([k,v]) => document.getElementById(`count-${k}`).textContent = v);
+
+    const row = document.getElementById('aiSummaryRow');
+    if (allFindings.length) {
+        row.classList.remove('hidden');
+        document.getElementById('aiConfirmedCount').textContent = confirmed;
+        document.getElementById('aiPendingCount').textContent = pending;
+        document.getElementById('aiTotalCount').textContent = `${allFindings.length} total findings`;
+    } else {
+        row.classList.add('hidden');
+    }
 }
 
+// ── Render table ───────────────────────────────────────────────────────
 function renderTable() {
     const body = document.getElementById('findingsBody');
     const search = (document.getElementById('searchFindings').value || '').toLowerCase();
-    
-    let filtered = allFindings;
-    if (currentFilter !== 'all') {
-        filtered = filtered.filter(f => (f.severity || '').toLowerCase() === currentFilter);
+
+    let rows = allFindings;
+    if (currentFilter === 'confirmed') {
+        rows = rows.filter(f => f.ai_validated === 1 || f.ai_validated === true);
+    } else if (currentFilter === 'pending') {
+        rows = rows.filter(f => !(f.ai_validated === 1 || f.ai_validated === true));
+    } else if (['critical','high','medium','low','info'].includes(currentFilter)) {
+        rows = rows.filter(f => (f.severity || '').toLowerCase() === currentFilter);
     }
     if (search) {
-        filtered = filtered.filter(f => 
-            JSON.stringify(f).toLowerCase().includes(search)
-        );
+        rows = rows.filter(f => JSON.stringify(f).toLowerCase().includes(search));
     }
-    
-    if (!filtered.length) {
-        body.innerHTML = '<tr><td colspan="6" class="text-center text-gray-600 py-8 text-sm">No findings match the current filter.</td></tr>';
+
+    if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="6" class="text-center text-gray-600 py-10 text-sm">No findings match the current filter.</td></tr>';
         return;
     }
-    
-    const sevColors = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3'};
-    
-    body.innerHTML = filtered.map((f) => `
-        <tr class="border-b border-gray-800/50 hover:bg-white/[0.02] cursor-pointer transition-colors finding-row"
-            data-severity="${(f.severity||'info').toLowerCase()}"
-            data-vuln-id="${f.id}"
+
+    body.innerHTML = rows.map(f => {
+        const sev = (f.severity || 'info').toLowerCase();
+        const col = SEV_COLORS[sev] || '#888';
+        const validated = f.ai_validated === 1 || f.ai_validated === true;
+        const confPct = Math.round((f.ai_confidence || 0) * 100);
+        return `
+        <tr class="border-b border-gray-800/40 hover:bg-white/[0.025] cursor-pointer transition-colors"
             onclick="openDrawer(${f.id})">
             <td class="px-4 py-3">
-                <span class="text-xs font-bold px-2 py-1 rounded-full" 
-                      style="background: ${sevColors[(f.severity||'info').toLowerCase()]+'15'}; color: ${sevColors[(f.severity||'info').toLowerCase()]}">
-                    ${(f.severity || 'INFO').toUpperCase()}
-                </span>
+                <span class="text-xs font-bold px-2 py-1 rounded-full"
+                      style="background:${col}18;color:${col}">${sev.toUpperCase()}</span>
             </td>
-            <td class="px-4 py-3 text-sm text-white max-w-[300px] truncate">${f.name || f.template_id || 'Unknown'}</td>
-            <td class="px-4 py-3 text-sm text-gray-400 max-w-[200px] truncate">${f.host || f.url || ''}</td>
+            <td class="px-4 py-3 text-sm text-white max-w-[260px]" title="${esc(f.name||f.template_id||'')}">
+                <span class="truncate block">${esc(f.name || f.template_id || 'Unknown')}</span>
+            </td>
+            <td class="px-4 py-3 text-sm text-gray-400 max-w-[160px] truncate font-mono" title="${esc(f.host||'')}">
+                ${esc(f.host || f.url || '')}
+            </td>
             <td class="px-4 py-3">
-                <span class="text-xs ${(f.ai_validated === 1 || f.ai_validated === true) ? 'text-green-400' : 'text-gray-600'}">${(f.ai_validated === 1 || f.ai_validated === true) ? '✔ Validated' : '— Pending'}</span>
+                ${validated
+                    ? '<span class="text-xs font-semibold text-green-400 flex items-center gap-1"><span>✔</span> Confirmed</span>'
+                    : '<span class="text-xs font-semibold text-yellow-600 flex items-center gap-1"><span>⚠</span> Pending</span>'}
             </td>
             <td class="px-4 py-3">
                 <div class="flex items-center gap-2">
-                    <div class="w-16 h-1.5 rounded-full bg-gray-800 overflow-hidden">
-                        <div class="h-full rounded-full" style="width: ${(f.ai_confidence||0)*100}%; background: ${sevColors[(f.severity||'info').toLowerCase()]}"></div>
+                    <div class="w-14 h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                        <div class="h-full rounded-full" style="width:${confPct}%;background:${col}"></div>
                     </div>
-                    <span class="text-xs text-gray-500">${Math.round((f.ai_confidence||0)*100)}%</span>
+                    <span class="text-xs text-gray-500">${confPct}%</span>
                 </div>
             </td>
             <td class="px-4 py-3">
                 <button type="button" data-remove-vuln="${f.id}"
-                        class="text-xs text-red-500 hover:text-red-400 font-semibold px-2 py-1 rounded border border-red-900/50 hover:border-red-500 transition-all">✕ Remove</button>
+                        class="text-xs text-red-500 hover:text-red-400 font-semibold px-2 py-1 rounded border border-red-900/50 hover:border-red-500 transition-all">
+                    ✕ Remove
+                </button>
             </td>
-        </tr>
-    `).join('');
+        </tr>`;
+    }).join('');
 }
 
-function filterFindings(filter, btn) {
+// ── Filter ─────────────────────────────────────────────────────────────
+function setFilter(filter, btn) {
     currentFilter = filter;
     document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     renderTable();
 }
 
-function searchFilter() { renderTable(); }
-
+// ── Remove finding ─────────────────────────────────────────────────────
 async function removeFindingById(vulnId) {
     const scanId = document.getElementById('scanSelect').value;
     const vid = Number(vulnId);
     try {
         const res = await fetch(`/api/vulnerability/${vid}?scan_id=${encodeURIComponent(scanId)}`, { method: 'DELETE' });
-        let data = {};
-        const ct = (res.headers.get('Content-Type') || '').toLowerCase();
-        if (ct.includes('application/json')) {
-            data = await res.json().catch(() => ({}));
-        }
-        if (!res.ok) {
-            showToast(data.error || 'Could not remove finding', true);
-            return;
-        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.error || 'Could not remove finding', true); return; }
         allFindings = allFindings.filter(x => Number(x.id) !== vid);
         updateCounts();
         renderTable();
         closeDrawer();
-        showToast('Finding removed', false);
-    } catch (e) {
-        showToast('Network error removing finding', true);
-    }
+        showToast('Finding removed');
+    } catch { showToast('Network error', true); }
+}
+
+// ── Drawer ─────────────────────────────────────────────────────────────
+function esc(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function openDrawer(vulnId) {
     const n = Number(vulnId);
     const f = allFindings.find(x => Number(x.id) === n);
     if (!f) return;
-    const sevColors = {critical:'#DC143C', high:'#FF8C00', medium:'#FFD700', low:'#4CAF50', info:'#2196F3'};
-    const sev = (f.severity||'info').toLowerCase();
-    
-    document.getElementById('drawerContent').innerHTML = `
-        <div class="mb-6">
-            <span class="text-xs font-bold px-3 py-1 rounded-full" 
-                  style="background: ${sevColors[sev]+'20'}; color: ${sevColors[sev]}">
-                ${(f.severity||'INFO').toUpperCase()}
-            </span>
+
+    currentDrawerFindingId = n;
+
+    // Reset AI section
+    document.getElementById('drawerAiSection').classList.add('hidden');
+    document.getElementById('drawerAiContent').innerHTML = '';
+    const btn = document.getElementById('drawerAnalyzeBtn');
+    btn.disabled = false;
+    btn.textContent = '✦ Analyze with AI';
+    document.getElementById('drawerAnalyzeWrap').classList.remove('hidden');
+
+    const sev = (f.severity || 'info').toLowerCase();
+    const col = SEV_COLORS[sev] || '#888';
+    const validated = f.ai_validated === 1 || f.ai_validated === true;
+    const confPct = Math.round((f.ai_confidence || 0) * 100);
+
+    // Parse affected_paths — stored as JSON string in DB
+    let affectedPaths = [];
+    try {
+        affectedPaths = typeof f.affected_paths === 'string'
+            ? JSON.parse(f.affected_paths)
+            : (Array.isArray(f.affected_paths) ? f.affected_paths : []);
+    } catch(e) { affectedPaths = []; }
+
+    const occ = f.occurrences || 1;
+
+    // Build matched paths section
+    let matchedSection = '';
+    if (occ > 1 || affectedPaths.length > 0) {
+        const pathsToShow = affectedPaths.length ? affectedPaths : [f.matched_at || f.url].filter(Boolean);
+        const pathItems = pathsToShow.map(p => {
+            const isUrl = p.startsWith('http');
+            return `<div class="flex items-start gap-1.5 py-1 border-b border-white/5 last:border-0">
+                <span class="text-gray-600 text-xs mt-0.5 select-none shrink-0">${isUrl ? '↗' : '·'}</span>
+                ${isUrl
+                    ? `<a href="${esc(p)}" target="_blank" rel="noopener"
+                          class="font-mono text-xs text-teal-400 hover:text-teal-300 break-all transition-colors">${esc(p)}</a>`
+                    : `<span class="font-mono text-xs text-gray-400 break-all">${esc(p)}</span>`}
+            </div>`;
+        }).join('');
+
+        matchedSection = `
+        <div class="mt-4 rounded-xl overflow-hidden" style="border:1px solid #2a2a2a;">
+            <div class="flex items-center justify-between px-3 py-2" style="background:#181818;">
+                <div class="flex items-center gap-2">
+                    <svg class="w-3.5 h-3.5 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                    </svg>
+                    <span class="text-xs font-bold" style="color:#FF8C00;">${occ} Matched Path${occ !== 1 ? 's' : ''}</span>
+                </div>
+                <button onclick="copyAllPaths()" class="text-[10px] text-gray-500 hover:text-gray-300 font-semibold transition-colors px-2 py-0.5 rounded border border-gray-700 hover:border-gray-500">
+                    Copy All
+                </button>
+            </div>
+            <div id="drawerPathsList" class="px-3 py-1" style="background:#111;">
+                ${pathItems}
+            </div>
+        </div>`;
+    }
+
+    document.getElementById('drawerFindingInfo').innerHTML = `
+        <div class="flex items-center gap-2 mb-4">
+            <span class="text-xs font-bold px-3 py-1 rounded-full"
+                  style="background:${col}20;color:${col}">${sev.toUpperCase()}</span>
+            ${validated
+                ? '<span class="text-xs text-green-400 font-semibold">✔ AI Confirmed</span>'
+                : '<span class="text-xs text-yellow-600 font-semibold">⚠ Pending Review</span>'}
         </div>
-        <h4 class="text-white font-bold text-lg mb-4">${f.name || f.template_id || 'Unknown'}</h4>
-        <div class="space-y-4">
-            <div><span class="text-xs text-gray-500 block mb-1">Template ID</span><span class="text-sm text-gray-300 font-mono">${f.template_id || 'N/A'}</span></div>
-            <div><span class="text-xs text-gray-500 block mb-1">Host</span><span class="text-sm text-gray-300 font-mono break-all">${f.host || 'N/A'}</span></div>
-            <div><span class="text-xs text-gray-500 block mb-1">Matched At</span><span class="text-sm text-gray-300 font-mono break-all">${f.matched_at || f.url || 'N/A'}</span></div>
-            <div><span class="text-xs text-gray-500 block mb-1">Description</span><p class="text-sm text-gray-400">${f.description || 'No description available.'}</p></div>
-            <hr style="border-color: #333;">
-            <div>
-                <span class="text-xs text-gray-500 block mb-2">🤖 AI Validation</span>
-                <div class="p-4 rounded-xl" style="background: #1a1a1a;">
-                    <div class="flex items-center gap-3 mb-2">
-                        <span class="text-sm ${(f.ai_validated === 1 || f.ai_validated === true) ? 'text-green-400' : 'text-yellow-400'}">${(f.ai_validated === 1 || f.ai_validated === true) ? '✔ True Positive' : '⚠ Unvalidated'}</span>
-                        <span class="text-xs text-gray-500">Confidence: ${Math.round((f.ai_confidence||0)*100)}%</span>
+        <h4 class="text-white font-bold text-base mb-4 leading-snug">${esc(f.name || f.template_id || 'Unknown')}</h4>
+
+        <div class="space-y-3">
+            ${infoRow('Template ID', `<span class="font-mono text-xs text-teal-300">${esc(f.template_id || 'N/A')}</span>`)}
+            ${infoRow('Host', `<span class="font-mono text-xs break-all text-gray-300">${esc(f.host || 'N/A')}</span>`)}
+            ${infoRow('Representative URL', `<span class="font-mono text-xs break-all text-gray-400">${esc(f.matched_at || f.url || 'N/A')}</span>`)}
+            ${f.description ? infoRow('Description', `<span class="text-xs text-gray-400 leading-relaxed">${esc(f.description)}</span>`) : ''}
+        </div>
+
+        ${matchedSection}
+
+        <div class="mt-4 p-3 rounded-xl" style="background:#141414;border:1px solid #222;">
+            <div class="text-xs text-gray-500 font-semibold uppercase mb-2">AI Validation</div>
+            <div class="flex items-center gap-3 mb-2">
+                <span class="text-sm font-semibold ${validated ? 'text-green-400' : 'text-yellow-500'}">
+                    ${validated ? '✔ True Positive' : '⚠ Pending Review'}
+                </span>
+                <div class="flex items-center gap-1.5">
+                    <div class="w-16 h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                        <div class="h-full rounded-full" style="width:${confPct}%;background:${col}"></div>
                     </div>
-                    <p class="text-xs text-gray-400">${f.reason || f.ai_reason || 'AI reasoning not available for this finding.'}</p>
+                    <span class="text-xs text-gray-500">${confPct}%</span>
                 </div>
             </div>
+            ${(f.ai_reason || f.reason) ? `<p class="text-xs text-gray-400 leading-relaxed">${esc(f.ai_reason || f.reason)}</p>` : ''}
+            ${f.ai_remediation ? `<div class="mt-2 text-xs text-green-400 leading-relaxed"><span class="text-gray-500">Remediation: </span>${esc(f.ai_remediation)}</div>` : ''}
         </div>
     `;
+
     document.getElementById('evidenceDrawer').classList.remove('translate-x-full');
     document.getElementById('drawerOverlay').classList.remove('hidden');
+}
+
+function infoRow(label, valueHtml) {
+    return `<div class="py-2 border-b border-white/5">
+        <div class="text-[10px] uppercase text-gray-600 mb-0.5">${label}</div>
+        <div>${valueHtml}</div>
+    </div>`;
 }
 
 function closeDrawer() {
     document.getElementById('evidenceDrawer').classList.add('translate-x-full');
     document.getElementById('drawerOverlay').classList.add('hidden');
+    currentDrawerFindingId = null;
 }
 
+// ── AI Analysis in drawer ──────────────────────────────────────────────
+async function analyzeDrawerFinding() {
+    if (!currentDrawerFindingId) return;
+
+    const aiSection = document.getElementById('drawerAiSection');
+    const aiContent = document.getElementById('drawerAiContent');
+    const spinner = document.getElementById('drawerAiSpinner');
+    const btn = document.getElementById('drawerAnalyzeBtn');
+    const wrap = document.getElementById('drawerAnalyzeWrap');
+
+    aiSection.classList.remove('hidden');
+    spinner.classList.remove('hidden');
+    aiContent.innerHTML = '<div class="text-xs text-gray-500 animate-pulse">Calling AI…</div>';
+    btn.disabled = true;
+    btn.textContent = 'Analyzing…';
+
+    try {
+        const res = await fetch(`/api/findings/${currentDrawerFindingId}/analyze`, { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+
+        const sections = [
+            { key: 'summary',               label: 'Summary',                color: 'text-gray-200' },
+            { key: 'attack_scenario',        label: 'Attack Scenario',        color: 'text-red-300' },
+            { key: 'business_impact',        label: 'Business Impact',        color: 'text-orange-300' },
+            { key: 'remediation',            label: 'Remediation',            color: 'text-green-300' },
+            { key: 'severity_justification', label: 'Severity Justification', color: 'text-yellow-300' },
+            { key: 'false_positive_notes',   label: 'False Positive Notes',   color: 'text-gray-400' },
+        ];
+
+        let html = sections
+            .filter(s => d[s.key] && String(d[s.key]).trim())
+            .map(s => `
+                <div class="ai-section-card">
+                    <div class="ai-section-label">${s.label}</div>
+                    <p class="${s.color} text-xs leading-relaxed">${esc(String(d[s.key]))}</p>
+                </div>`).join('');
+
+        if (d.related_references && d.related_references.length) {
+            const refs = d.related_references
+                .map(r => `<a class="block font-mono text-teal-400 text-[11px] hover:underline break-all" href="${esc(r)}" target="_blank" rel="noopener">${esc(r)}</a>`)
+                .join('');
+            html += `<div class="ai-section-card">
+                <div class="ai-section-label">References</div>
+                <div class="space-y-1">${refs}</div>
+            </div>`;
+        }
+
+        aiContent.innerHTML = html || '<div class="text-xs text-gray-500">No analysis returned.</div>';
+        // Hide analyze button once done (avoid re-calling)
+        wrap.classList.add('hidden');
+    } catch (e) {
+        aiContent.innerHTML = `<div class="text-red-400 text-xs">Analysis failed: ${esc(e.message)}</div>`;
+        btn.disabled = false;
+        btn.textContent = '✦ Retry Analysis';
+    } finally {
+        spinner.classList.add('hidden');
+    }
+}
+
+// ── Export ─────────────────────────────────────────────────────────────
 function exportCSV() {
-    const scanId = document.getElementById('scanSelect').value;
-    if (!scanId) { showToast('Select a scan first', true); return; }
-    window.open(`/api/export/csv/${scanId}`);
+    const id = document.getElementById('scanSelect').value;
+    if (!id) { showToast('Select a scan first', true); return; }
+    window.open(`/api/export/csv/${id}`);
 }
 
 async function exportPDF() {
-    const scanId = document.getElementById('scanSelect').value;
-    if (!scanId) { showToast('Select a scan first', true); return; }
-
+    const id = document.getElementById('scanSelect').value;
+    if (!id) { showToast('Select a scan first', true); return; }
     const btn = document.querySelector('[onclick="exportPDF()"]');
     if (btn) { btn.textContent = '⏳ Generating…'; btn.disabled = true; }
-
     try {
-        const res = await fetch(`/api/export/pdf/${scanId}`);
-        const ctype = (res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
-
-        if (ctype === 'application/pdf') {
+        const res = await fetch(`/api/export/pdf/${id}`);
+        const ct = (res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+        if (ct === 'application/pdf') {
             const blob = await res.blob();
             const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `technieum_scan_${scanId}_report.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
+            const a = document.createElement('a'); a.href = url;
+            a.download = `technieum_scan_${id}_report.pdf`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showToast('PDF downloaded', false);
-        } else if (ctype === 'text/html') {
+            showToast('PDF downloaded');
+        } else if (ct === 'text/html') {
             const blob = await res.blob();
             const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `technieum_scan_${scanId}_report.html`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
+            const a = document.createElement('a'); a.href = url;
+            a.download = `technieum_scan_${id}_report.html`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showToast('Saved as HTML (install fpdf2: pip install fpdf2 for real PDF on Windows)', true);
+            showToast('Saved as HTML (install fpdf2 for PDF)', true);
         } else {
             const err = await res.json().catch(() => ({}));
             showToast(err.error || `Export failed (${res.status})`, true);
@@ -347,13 +533,45 @@ async function exportPDF() {
     } catch (e) {
         showToast('Download failed: ' + (e.message || 'network'), true);
     } finally {
-        if (btn) { btn.innerHTML = '&#128196; Generate PDF Report'; btn.disabled = false; }
+        if (btn) { btn.innerHTML = '&#128196; PDF Report'; btn.disabled = false; }
     }
 }
 
+// ── Copy all paths ─────────────────────────────────────────────────────
+function copyAllPaths() {
+    if (!currentDrawerFindingId) return;
+    const f = allFindings.find(x => Number(x.id) === currentDrawerFindingId);
+    if (!f) return;
+
+    let paths = [];
+    try {
+        paths = typeof f.affected_paths === 'string'
+            ? JSON.parse(f.affected_paths)
+            : (Array.isArray(f.affected_paths) ? f.affected_paths : []);
+    } catch(e) {}
+    if (!paths.length && (f.matched_at || f.url)) paths = [f.matched_at || f.url];
+
+    const text = paths.filter(Boolean).join('\n');
+    if (!text) { showToast('Nothing to copy', true); return; }
+
+    navigator.clipboard.writeText(text)
+        .then(() => showToast(`Copied ${paths.length} path${paths.length !== 1 ? 's' : ''}`))
+        .catch(() => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); showToast(`Copied ${paths.length} paths`); }
+            catch { showToast('Copy failed', true); }
+            document.body.removeChild(ta);
+        });
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────
 function showToast(msg, isError) {
-    const existing = document.getElementById('_toast');
-    if (existing) existing.remove();
+    const old = document.getElementById('_toast');
+    if (old) old.remove();
     const t = document.createElement('div');
     t.id = '_toast';
     t.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 24px;border-radius:12px;font-size:13px;font-weight:600;background:${isError ? '#DC143C' : 'linear-gradient(135deg,#FFD700,#FF8C00)'};color:${isError ? '#fff' : '#000'};`;

@@ -55,6 +55,12 @@
             </span>
         </button>
     </form>
+    <div class="flex items-center gap-2 mt-4">
+        <button type="button" id="modeQuick" class="mode-btn mode-btn-active px-5 py-2 rounded-lg text-xs font-bold tracking-wider">QUICK</button>
+        <button type="button" id="modeDeep" class="mode-btn px-5 py-2 rounded-lg text-xs font-bold tracking-wider">DEEP</button>
+        <span id="modeHint" class="text-xs text-gray-500 ml-2">Fast scan · href scraper · ~15–40 min</span>
+    </div>
+    <input type="hidden" id="scanMode" value="quick">
 </div>
 
 <!-- ═══ Active scan context (from Recent Scans → Scan center) ═══ -->
@@ -169,6 +175,23 @@
     const statusText    = document.getElementById('terminalStatusText');
     const phaseLabel    = document.getElementById('phaseStatusLabel');
     const terminal      = document.getElementById('terminal');
+    const modeQuick     = document.getElementById('modeQuick');
+    const modeDeep      = document.getElementById('modeDeep');
+    const modeHint      = document.getElementById('modeHint');
+    const scanModeInput = document.getElementById('scanMode');
+
+    modeQuick.addEventListener('click', () => {
+        modeQuick.classList.add('mode-btn-active');
+        modeDeep.classList.remove('mode-btn-active');
+        scanModeInput.value = 'quick';
+        modeHint.textContent = 'Fast scan · href scraper · ~15–40 min';
+    });
+    modeDeep.addEventListener('click', () => {
+        modeDeep.classList.add('mode-btn-active');
+        modeQuick.classList.remove('mode-btn-active');
+        scanModeInput.value = 'deep';
+        modeHint.textContent = 'Full crawl · Katana + GAU + Wayback · ~60–120 min';
+    });
 
     let eventSource = null;
     let isScanning = false;
@@ -305,7 +328,7 @@
             const res = await fetch('/api/scan', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ target }),
+                body: JSON.stringify({ target, mode: scanModeInput.value }),
             });
             const data = await res.json();
 
@@ -875,6 +898,19 @@
     }
     .animate-spin {
         animation: spin 1s linear infinite;
+    }
+    .mode-btn {
+        border: 1px solid #333;
+        color: #666;
+        background: transparent;
+        cursor: pointer;
+        transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .mode-btn:hover { border-color: #555; color: #999; }
+    .mode-btn-active {
+        border-color: #22d3ee;
+        color: #67e8f9;
+        background: rgba(34, 211, 238, 0.08);
     }
 </style>
 {% endblock %}
