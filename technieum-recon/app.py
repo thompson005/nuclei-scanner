@@ -3,6 +3,8 @@ Technieum Recon Workflow — Flask Application
 Routes: UI pages, scan API, SSE log streaming, dashboard data,
         findings viewer, attack graph, settings, exports
 """
+import base64
+import functools
 import ipaddress
 import os
 import io
@@ -52,6 +54,54 @@ from modules.kill_chain_builder import build_kill_chain_payload
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
 RUNNING_SCAN_GRACE_SECONDS = int(os.getenv("RUNNING_SCAN_GRACE_SECONDS", "90"))
+
+# ── Optional HTTP Basic Auth ──────────────────────────────────────────
+# Set BASIC_AUTH_USER and BASIC_AUTH_PASS in .env to enable.
+# Leave unset for local / VPN-gated deployments.
+_AUTH_USER = os.getenv("BASIC_AUTH_USER", "").strip()
+_AUTH_PASS = os.getenv("BASIC_AUTH_PASS", "").strip()
+_AUTH_ENABLED = bool(_AUTH_USER and _AUTH_PASS)
+
+def _require_auth(f):
+    @functools.wraps(f)
+    def decorated(*args, **kwargs):
+        if not _AUTH_ENABLED:
+            return f(*args, **kwargs)
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Basic "):
+            try:
+                user, _, pw = base64.b64decode(auth[6:]).decode().partition(":")
+                if user == _AUTH_USER and pw == _AUTH_PASS:
+                    return f(*args, **kwargs)
+            except Exception:
+                pass
+        return Response(
+            "Authentication required",
+            401,
+            {"WWW-Authenticate": 'Basic realm="Technieum"'},
+        )
+    return decorated
+
+@app.before_request
+def _check_auth():
+    # Skip auth for the health endpoint so orchestrators can poll freely
+    if request.path == "/api/health":
+        return None
+    if not _AUTH_ENABLED:
+        return None
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Basic "):
+        try:
+            user, _, pw = base64.b64decode(auth[6:]).decode().partition(":")
+            if user == _AUTH_USER and pw == _AUTH_PASS:
+                return None
+        except Exception:
+            pass
+    return Response(
+        "Authentication required",
+        401,
+        {"WWW-Authenticate": 'Basic realm="Technieum"'},
+    )
 
 # Only one scan runs at a time — SQLite + single file system per domain can't
 # safely handle concurrent writes. Returns 409 if a scan is already running.
@@ -206,6 +256,12 @@ def _reconcile_scan_runtime(scan: dict | None) -> dict | None:
     refreshed = get_scan(int(sid)) or scan
     refreshed["scan_active"] = False
     return refreshed
+
+@app.route("/api/health")
+def health():
+    """Liveness probe — returns 200 as long as the app is up."""
+    return jsonify({"ok": True, "version": "1.0"})
+
 
 @app.route("/api/scan", methods=["POST"])
 def start_scan():

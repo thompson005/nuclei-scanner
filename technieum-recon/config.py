@@ -44,8 +44,17 @@ NUCLEI_USE_ALL_TEMPLATES = os.getenv("NUCLEI_USE_ALL_TEMPLATES", "0").strip().lo
 )
 
 # ── Flask ──────────────────────────────────────────────────────────────
-SECRET_KEY = os.getenv("SECRET_KEY", "technieum-secret-key-change-me")
-DEBUG = os.getenv("FLASK_DEBUG", "1") == "1"
+_DEFAULT_SECRET = "technieum-secret-key-change-me"
+SECRET_KEY = os.getenv("SECRET_KEY", _DEFAULT_SECRET)
+DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
+
+if SECRET_KEY == _DEFAULT_SECRET and not DEBUG:
+    import warnings
+    warnings.warn(
+        "SECRET_KEY is set to the default placeholder. "
+        "Set a strong random value in your .env before deploying.",
+        stacklevel=2,
+    )
 
 # ── WSL Configuration ─────────────────────────────────────────────────
 IS_WINDOWS = platform.system() == "Windows"

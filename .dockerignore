@@ -1,0 +1,23 @@
+# Sensitive
+technieum-recon/.env
+technieum-recon/*.db
+
+# Scan outputs (mounted as volume at runtime)
+technieum-recon/reports/
+
+# Generated — rebuilt inside container
+technieum-recon/scripts/template_index.json
+technieum-recon/scripts/template_tags_summary.json
+
+# Dev / tooling
+.claude/
+.git/
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
